@@ -1,0 +1,87 @@
+import {
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  real,
+  serial,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+export type OrderLineJson = {
+  ingredientId: number;
+  name: string;
+  lastWeekKg: number;
+  wasteRate: number;
+  nextKg: number;
+  savedKg: number;
+};
+
+export const restaurants = pgTable("restaurants", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  city: text("city").notNull(),
+  targetWasteRate: real("target_waste_rate").notNull().default(0.1),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const suppliers = pgTable("suppliers", {
+  id: serial("id").primaryKey(),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+});
+
+export const ingredients = pgTable("ingredients", {
+  id: serial("id").primaryKey(),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  aliases: text("aliases").array().notNull().default([]),
+  category: text("category").notNull(),
+  pricePerKg: real("price_per_kg").notNull(),
+  packSizeKg: real("pack_size_kg").notNull(),
+});
+
+export const deliveries = pgTable("deliveries", {
+  id: serial("id").primaryKey(),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  ingredientId: integer("ingredient_id").notNull().references(() => ingredients.id, { onDelete: "cascade" }),
+  kg: real("kg").notNull(),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }).notNull(),
+  source: text("source", { enum: ["seed", "manual", "order"] }).notNull(),
+});
+
+export const wasteLogs = pgTable("waste_logs", {
+  id: serial("id").primaryKey(),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  ingredientId: integer("ingredient_id").references(() => ingredients.id, { onDelete: "set null" }),
+  label: text("label").notNull(),
+  kg: real("kg").notNull(),
+  cost: real("cost").notNull(),
+  confidence: real("confidence"),
+  source: text("source", { enum: ["vision", "manual"] }).notNull(),
+  predictedLabel: text("predicted_label"),
+  predictedKg: real("predicted_kg"),
+  corrected: boolean("corrected").notNull().default(false),
+  thumbnail: text("thumbnail"),
+  loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const orders = pgTable("orders", {
+  id: serial("id").primaryKey(),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  supplierId: integer("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  weekStart: timestamp("week_start", { withTimezone: true }).notNull(),
+  lines: jsonb("lines").$type<OrderLineJson[]>().notNull(),
+  status: text("status", { enum: ["draft", "accepted"] }).notNull().default("draft"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Restaurant = typeof restaurants.$inferSelect;
+export type Ingredient = typeof ingredients.$inferSelect;
+export type Supplier = typeof suppliers.$inferSelect;
+export type WasteLog = typeof wasteLogs.$inferSelect;
+export type Order = typeof orders.$inferSelect;

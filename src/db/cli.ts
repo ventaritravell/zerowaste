@@ -1,0 +1,29 @@
+import path from "node:path";
+import { getDb } from "./client";
+import { seed } from "./seed";
+
+async function main() {
+  const cmd = process.argv[2];
+  const db = await getDb();
+  if (cmd === "migrate") {
+    if (!process.env.DATABASE_URL) {
+      console.log("No DATABASE_URL: local PGlite migrates automatically.");
+    } else {
+      const { migrate } = await import("drizzle-orm/node-postgres/migrator");
+      await migrate(db as never, { migrationsFolder: path.resolve("drizzle") });
+      console.log("Migrations applied.");
+    }
+  } else if (cmd === "seed") {
+    await seed(db);
+    console.log("Seeded Casa Verde demo data.");
+  } else {
+    console.error("usage: cli.ts migrate|seed");
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

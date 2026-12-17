@@ -1,0 +1,139 @@
+import { sql } from "drizzle-orm";
+import type { Db } from "./client";
+import { deliveries, ingredients, restaurants, suppliers, wasteLogs } from "./schema";
+import { atWeekTime, shiftWeek } from "@/domain/week";
+
+type SeedIngredient = {
+  name: string;
+  aliases: string[];
+  category: string;
+  pricePerKg: number;
+  packSizeKg: number;
+  supplier: "produce" | "market";
+  weeklyKg: number;
+  /** relative tendency to be wasted */
+  wasteWeight: number;
+};
+
+const CATALOG: SeedIngredient[] = [
+  { name: "Tomatoes", aliases: ["tomato", "tomate", "tomates"], category: "produce", pricePerKg: 2.4, packSizeKg: 5, supplier: "produce", weeklyKg: 40, wasteWeight: 1.3 },
+  { name: "Lettuce", aliases: ["lechuga", "lettuces", "salad leaves", "salad"], category: "produce", pricePerKg: 2.0, packSizeKg: 2, supplier: "produce", weeklyKg: 15, wasteWeight: 1.6 },
+  { name: "Onions", aliases: ["onion", "cebolla", "cebollas"], category: "produce", pricePerKg: 1.2, packSizeKg: 5, supplier: "produce", weeklyKg: 25, wasteWeight: 0.5 },
+  { name: "Peppers", aliases: ["pepper", "bell pepper", "pimiento", "pimientos"], category: "produce", pricePerKg: 3.1, packSizeKg: 2, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0 },
+  { name: "Potatoes", aliases: ["potato", "patata", "patatas", "fries"], category: "produce", pricePerKg: 0.9, packSizeKg: 10, supplier: "produce", weeklyKg: 50, wasteWeight: 0.4 },
+  { name: "Lemons", aliases: ["lemon", "limon", "limones", "citrus"], category: "produce", pricePerKg: 2.2, packSizeKg: 2, supplier: "produce", weeklyKg: 8, wasteWeight: 0.8 },
+  { name: "Bread", aliases: ["baguette", "pan", "bread roll", "loaf"], category: "bakery", pricePerKg: 3.0, packSizeKg: 1, supplier: "market", weeklyKg: 20, wasteWeight: 1.5 },
+  { name: "Rice", aliases: ["arroz", "cooked rice", "paella rice"], category: "dry goods", pricePerKg: 1.8, packSizeKg: 5, supplier: "market", weeklyKg: 20, wasteWeight: 0.3 },
+  { name: "Chicken", aliases: ["pollo", "chicken breast", "poultry"], category: "meat", pricePerKg: 6.5, packSizeKg: 2, supplier: "market", weeklyKg: 18, wasteWeight: 0.8 },
+  { name: "Hake", aliases: ["merluza", "fish", "white fish"], category: "fish", pricePerKg: 12.0, packSizeKg: 1, supplier: "market", weeklyKg: 8, wasteWeight: 0.9 },
+  { name: "Mussels", aliases: ["mussel", "mejillones", "shellfish"], category: "seafood", pricePerKg: 4.5, packSizeKg: 2, supplier: "market", weeklyKg: 10, wasteWeight: 1.2 },
+  { name: "Cream", aliases: ["nata", "dairy cream", "milk"], category: "dairy", pricePerKg: 4.2, packSizeKg: 1, supplier: "market", weeklyKg: 6, wasteWeight: 1.0 },
+];
+
+/** € waste rate per past week (week -2, week -1). */
+const PAST_RATES: Record<number, number> = { [-2]: 0.18, [-1]: 0.11 };
+const PURCHASE_FACTOR: Record<number, number> = { [-2]: 1.0, [-1]: 1.0, [0]: 0.95 };
+
+/** A few logs already thrown away this week (Mon–Wed). */
+const CURRENT_WEEK_LOGS: Array<{ name: string; kg: number; day: number; hour: number }> = [
+  { name: "Lettuce", kg: 0.6, day: 0, hour: 22 },
+  { name: "Bread", kg: 0.8, day: 1, hour: 16 },
+  { name: "Tomatoes", kg: 1.1, day: 1, hour: 22 },
+  { name: "Mussels", kg: 0.4, day: 2, hour: 23 },
+];
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+export async function seed(db: Db, now: Date = new Date()): Promise<void> {
+  await db.execute(sql`TRUNCATE restaurants RESTART IDENTITY CASCADE`);
+
+  const [rest] = await db
+    .insert(restaurants)
+    .values({ slug: "casa-verde", name: "Casa Verde", city: "Valencia", targetWasteRate: 0.1 })
+    .returning();
+
+  const [produce, market] = await db
+    .insert(suppliers)
+    .values([
+      { restaurantId: rest.id, name: "Huerta Fresca", email: "pedidos@huertafresca.example" },
+      { restaurantId: rest.id, name: "Mercat Central Wholesale", email: "orders@mercatcentral.example" },
+    ])
+    .returning();
+
+  const ing = await db
+    .insert(ingredients)
+    .values(
+      CATALOG.map((c) => ({
+        restaurantId: rest.id,
+        supplierId: c.supplier === "produce" ? produce.id : market.id,
+        name: c.name,
+        aliases: c.aliases,
+        category: c.category,
+        pricePerKg: c.pricePerKg,
+        packSizeKg: c.packSizeKg,
+      })),
+    )
+    .returning();
+  const byName = new Map(ing.map((i) => [i.name, i]));
+
+  for (const offset of [-2, -1, 0]) {
+    const start = shiftWeek(now, offset);
+    const deliveredAt = atWeekTime(start, 0, 8);
+    if (deliveredAt > now) continue;
+    await db.insert(deliveries).values(
+      CATALOG.map((c) => ({
+        restaurantId: rest.id,
+        ingredientId: byName.get(c.name)!.id,
+        kg: round1(c.weeklyKg * PURCHASE_FACTOR[offset]),
+        deliveredAt,
+        source: "seed" as const,
+      })),
+    );
+
+    const rate = PAST_RATES[offset];
+    if (rate === undefined) continue;
+    // scale per-ingredient weights so the week's € waste rate equals `rate` exactly
+    const purchasedEur = CATALOG.reduce((s, c) => s + round1(c.weeklyKg * PURCHASE_FACTOR[offset]) * c.pricePerKg, 0);
+    const weightedEur = CATALOG.reduce((s, c) => s + c.wasteWeight * c.weeklyKg * c.pricePerKg, 0);
+    const k = (rate * purchasedEur) / weightedEur;
+    const logs = CATALOG.flatMap((c, idx) => {
+      const totalKg = k * c.wasteWeight * c.weeklyKg;
+      const parts = [0.5, 0.3, 0.2];
+      return parts.map((p, j) => {
+        const kg = totalKg * p;
+        const i = byName.get(c.name)!;
+        return {
+          restaurantId: rest.id,
+          ingredientId: i.id,
+          label: i.name,
+          kg,
+          cost: kg * i.pricePerKg,
+          confidence: 0.75 + ((idx * 7 + j * 3) % 20) / 100,
+          source: "vision" as const,
+          predictedLabel: i.name,
+          predictedKg: kg,
+          loggedAt: atWeekTime(start, (idx + j * 2) % 7, j === 0 ? 22 : 16),
+        };
+      });
+    });
+    await db.insert(wasteLogs).values(logs);
+  }
+
+  const start0 = shiftWeek(now, 0);
+  const current = CURRENT_WEEK_LOGS.map((l) => {
+    const i = byName.get(l.name)!;
+    return {
+      restaurantId: rest.id,
+      ingredientId: i.id,
+      label: i.name,
+      kg: l.kg,
+      cost: l.kg * i.pricePerKg,
+      confidence: 0.86,
+      source: "vision" as const,
+      predictedLabel: i.name,
+      predictedKg: l.kg,
+      loggedAt: atWeekTime(start0, l.day, l.hour),
+    };
+  }).filter((l) => l.loggedAt <= now);
+  if (current.length) await db.insert(wasteLogs).values(current);
+}
