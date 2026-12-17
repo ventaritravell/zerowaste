@@ -40,6 +40,10 @@ const CURRENT_WEEK_LOGS: Array<{ name: string; kg: number; day: number; hour: nu
   { name: "Bread", kg: 0.8, day: 1, hour: 16 },
   { name: "Tomatoes", kg: 1.1, day: 1, hour: 22 },
   { name: "Mussels", kg: 0.4, day: 2, hour: 23 },
+  { name: "Chicken", kg: 0.8, day: 2, hour: 16 },
+  { name: "Hake", kg: 0.4, day: 0, hour: 23 },
+  { name: "Peppers", kg: 0.6, day: 1, hour: 23 },
+  { name: "Lettuce", kg: 0.5, day: 2, hour: 22 },
 ];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
