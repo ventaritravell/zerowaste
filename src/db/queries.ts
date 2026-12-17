@@ -12,7 +12,11 @@ export async function getRestaurant(db: Db, slug: string) {
 
 /** Purchases and waste per ingredient for the week starting at `start`. */
 export async function getIngredientWeeks(db: Db, restaurantId: number, start: Date): Promise<IngredientWeek[]> {
-  const { end } = weekRange(start);
+  return getIngredientWindow(db, restaurantId, start, weekRange(start).end);
+}
+
+/** Purchases and waste per ingredient in [start, end). */
+export async function getIngredientWindow(db: Db, restaurantId: number, start: Date, end: Date): Promise<IngredientWeek[]> {
   const ings = await db.select().from(ingredients).where(eq(ingredients.restaurantId, restaurantId)).orderBy(asc(ingredients.name));
   const bought = await db
     .select({ id: deliveries.ingredientId, kg: sql<number>`sum(${deliveries.kg})` })
