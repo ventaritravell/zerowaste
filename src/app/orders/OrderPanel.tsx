@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { orderCsv, orderEmail, type OrderLine } from "@/domain/orders";
-import { fmtKg, fmtPct } from "@/domain/format";
+import { fmtKg } from "@/domain/format";
+import { fmtQty, orderMessage, whatsappLink } from "@/domain/forecast";
 
 export type OrderView = {
   id: number;
   status: "draft" | "accepted";
   weekStart: string;
   lines: OrderLine[];
-  supplier: { name: string; email: string };
+  supplier: { id: number; name: string; email: string; phone: string | null };
 };
 
 const mondayLabel = (iso: string) =>
@@ -49,11 +50,11 @@ export function OrderPanel({ restaurantName, initial }: { restaurantName: string
           disabled={busy}
           className="rounded-full bg-ink px-5 py-3 font-display text-xl font-bold uppercase tracking-wide text-white hover:bg-ink/90 disabled:opacity-50"
         >
-          {busy ? "Working it out…" : "Generate adjusted supplier order"}
+          {busy ? "Working it out…" : orders.length ? "Work it out again" : "Make next week's order"}
         </button>
         {orders.length > 0 && (
           <p className="font-mono text-sm text-basil">
-            {fmtKg(totalSaved)} less than last week, before it&apos;s grown or shipped.
+            {fmtKg(totalSaved)} less than your usual week, before it&apos;s grown or shipped.
           </p>
         )}
       </div>
@@ -70,6 +71,21 @@ export function OrderPanel({ restaurantName, initial }: { restaurantName: string
 
 function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; restaurantName: string; onAccept: () => void }) {
   const [copied, setCopied] = useState(false);
+  const [phone, setPhone] = useState(order.supplier.phone ?? "");
+  const [savedPhone, setSavedPhone] = useState(order.supplier.phone);
+  const [phoneNote, setPhoneNote] = useState<string | null>(null);
+  const message = orderMessage(order.supplier.name, restaurantName, mondayLabel(order.weekStart), order.lines.map((l) => ({ ...l, unit: l.unit ?? "kg" })));
+
+  async function savePhone() {
+    const res = await fetch(`/api/suppliers/${order.supplier.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ phone: phone.trim() || null }),
+    }).catch(() => null);
+    if (!res?.ok) return setPhoneNote("That doesn't look like a phone number. Include the country code, e.g. +34 600 123 456.");
+    setSavedPhone(((await res.json()) as { phone: string | null }).phone);
+    setPhoneNote("Saved");
+  }
   const mail = orderEmail(order.supplier.name, restaurantName, new Date(new Date(order.weekStart).getTime() - 7 * 86_400_000), order.lines);
   const mailto = `mailto:${order.supplier.email}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}`;
 
@@ -94,7 +110,7 @@ function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; rest
         <div>
           <h2 className="font-display text-2xl font-bold uppercase tracking-wide">{order.supplier.name}</h2>
           <p className="font-mono text-xs text-ink-soft">
-            for delivery {mondayLabel(order.weekStart)} · {order.supplier.email}
+            for delivery {mondayLabel(order.weekStart)} · {savedPhone ? `WhatsApp ${savedPhone}` : order.supplier.email}
           </p>
         </div>
         {order.status === "accepted" ? (
@@ -106,28 +122,66 @@ function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; rest
         )}
       </header>
 
-      <table className="mt-4 w-full font-mono text-sm">
-        <thead className="text-left font-sans text-xs uppercase tracking-wider text-ink-soft">
+      <table className="mt-4 w-full text-sm">
+        <thead className="text-left text-xs uppercase tracking-wider text-ink-soft">
           <tr className="ticket-rule">
-            <th className="py-2 font-medium">Ingredient</th>
-            <th className="py-2 text-right font-medium">Bought last 7 days</th>
-            <th className="py-2 text-right font-medium">Wasted</th>
-            <th className="py-2 text-right font-medium">Order next week</th>
-            <th className="py-2 text-right font-medium">Not ordered</th>
+            <th className="py-2 font-medium">Product</th>
+            <th className="py-2 text-right font-medium">Usual / week</th>
+            <th className="py-2 text-right font-medium">Order</th>
+            <th className="hidden py-2 pl-4 font-medium sm:table-cell">Why</th>
           </tr>
         </thead>
         <tbody>
-          {order.lines.map((l) => (
-            <tr key={l.ingredientId} className="border-t border-dashed border-steel-dark/70">
-              <td className="py-1.5 font-sans">{l.name}</td>
-              <td className="text-right">{fmtKg(l.lastWeekKg)}</td>
-              <td className={`text-right ${l.wasteRate > 0.1 ? "text-tomato" : ""}`}>{fmtPct(l.wasteRate)}</td>
-              <td className="text-right font-semibold">{fmtKg(l.nextKg)}</td>
-              <td className="text-right text-basil">{l.savedKg > 0 ? `−${fmtKg(l.savedKg)}` : "—"}</td>
-            </tr>
-          ))}
+          {order.lines.map((l) => {
+            const unit = l.unit ?? "kg";
+            const diff = l.nextKg - l.lastWeekKg;
+            return (
+              <tr key={l.ingredientId} className="border-t border-dashed border-steel-dark/70 align-top">
+                <td className="py-1.5">{l.name}</td>
+                <td className="py-1.5 text-right font-mono">{fmtQty(l.lastWeekKg, unit)}</td>
+                <td className="py-1.5 text-right font-mono font-semibold">
+                  {fmtQty(l.nextKg, unit)}
+                  {Math.abs(diff) > 0.05 && (
+                    <span className={`ml-1 text-xs font-normal ${diff < 0 ? "text-basil" : "text-tomato"}`}>
+                      {diff < 0 ? "−" : "+"}
+                      {fmtQty(Math.round(Math.abs(diff) * 10) / 10, unit)}
+                    </span>
+                  )}
+                </td>
+                <td className="hidden py-1.5 pl-4 text-xs text-ink-soft sm:table-cell">{(l.reasons ?? []).join(" · ")}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+
+      <div className="mt-4 rounded-2xl bg-row p-3 text-sm">
+        <p className="font-medium">WhatsApp message</p>
+        <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-relaxed text-ink">{message}</pre>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label htmlFor={`phone-${order.id}`} className="text-xs text-ink-soft">
+            {order.supplier.name}&apos;s WhatsApp
+          </label>
+          <input
+            id={`phone-${order.id}`}
+            type="tel"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setPhoneNote(null);
+            }}
+            placeholder="+34 600 123 456"
+            className="w-44 rounded-full border border-steel-dark bg-white px-3 py-1"
+          />
+          {phone.trim() !== (savedPhone ?? "") && (
+            <button onClick={savePhone} className="rounded-full border border-steel-dark bg-white px-3 py-1 hover:border-ink">
+              Save number
+            </button>
+          )}
+          {phoneNote && <span className={`text-xs ${phoneNote === "Saved" ? "text-basil" : "text-tomato"}`}>{phoneNote}</span>}
+        </div>
+      </div>
 
       <details className="mt-4 rounded-2xl bg-row p-3 text-sm">
         <summary className="cursor-pointer font-medium">Email to {order.supplier.name}</summary>
@@ -136,6 +190,14 @@ function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; rest
       </details>
 
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
+        <a
+          href={whatsappLink(savedPhone, message)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-full bg-[#25D366] px-4 py-1.5 font-semibold text-ink hover:brightness-95"
+        >
+          Send on WhatsApp{savedPhone ? "" : " (pick chat)"}
+        </a>
         <button onClick={copy} className="rounded-full border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
           {copied ? "Copied" : "Copy email"}
         </button>

@@ -1,12 +1,14 @@
 import path from "node:path";
-import { getDb } from "./client";
+import { databaseUrl, getDb } from "./client";
 import { seed } from "./seed";
 
 async function main() {
   const cmd = process.argv[2];
+  const url = databaseUrl();
+  console.log(url ? `Database: hosted (${new URL(url).hostname})` : "Database: local PGlite (.data/pglite)");
   const db = await getDb();
   if (cmd === "migrate") {
-    if (!process.env.DATABASE_URL) {
+    if (!url) {
       console.log("No DATABASE_URL: local PGlite migrates automatically.");
     } else {
       const { migrate } = await import("drizzle-orm/node-postgres/migrator");

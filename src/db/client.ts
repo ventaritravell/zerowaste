@@ -17,8 +17,13 @@ export async function createMemoryDb(): Promise<Db> {
   return db as unknown as Db;
 }
 
+/** ZWK_LOCAL_DB=1 forces the local PGlite file even when .env.local holds the hosted DATABASE_URL (safe local testing). */
+export function databaseUrl(): string | undefined {
+  return process.env.ZWK_LOCAL_DB === "1" ? undefined : process.env.DATABASE_URL || undefined;
+}
+
 async function createDb(): Promise<Db> {
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   if (url) {
     const { Pool } = await import("pg");
     const { drizzle } = await import("drizzle-orm/node-postgres");

@@ -29,7 +29,7 @@ describe("seed", () => {
     await seed(db, NOW);
 
     expect(await db.$count(restaurants)).toBe(1);
-    expect(await db.$count(ingredients)).toBe(12);
+    expect(await db.$count(ingredients)).toBe(14);
 
     for (const offset of [-3, -2, -1, 0]) {
       const r = await weekRate(db, offset);

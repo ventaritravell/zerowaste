@@ -2,8 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { deliveries, ingredients, orders, suppliers, wasteLogs } from "@/db/schema";
-import { getIngredientWindow } from "@/db/queries";
-import { buildOrderLines } from "@/domain/orders";
+import { getForecast } from "@/db/queries";
 import { atWeekTime, shiftWeek } from "@/domain/week";
 import { COOKIE, isAuthorized, passToken, unauthorized } from "@/lib/auth";
 import { currentRestaurant } from "./restaurant";
@@ -109,13 +108,12 @@ export async function deliveryHandler(req: Request, { db, now }: Deps): Promise<
   return Response.json(row, { status: 201 });
 }
 
-/** Drafts next week's order per supplier from the last 7 days: purchased vs. wasted. */
+/** Drafts next week's order per supplier from the monthly prediction (4 weeks of orders vs. what the bin camera saw). */
 export async function generateOrdersHandler(req: Request, { db, now }: Deps): Promise<Response> {
   if (!(await isAuthorized(req))) return unauthorized();
   const rest = await currentRestaurant(db);
   if (!rest) return bad();
-  const from = new Date(now.getTime() - 7 * 86_400_000);
-  const rows = await getIngredientWindow(db, rest.id, from, now);
+  const forecast = await getForecast(db, rest.id, now);
   const nextWeek = shiftWeek(now, 1);
   const sups = await db.select().from(suppliers).where(eq(suppliers.restaurantId, rest.id));
 
@@ -128,13 +126,24 @@ export async function generateOrdersHandler(req: Request, { db, now }: Deps): Pr
   const created = [];
   for (const s of sups) {
     if (done.has(s.id)) continue; // already booked for next week; a second order would double the delivery
-    const lines = buildOrderLines(rows.filter((r) => r.supplierId === s.id));
+    const lines = forecast
+      .filter((f) => f.supplierId === s.id)
+      .map((f) => ({
+        ingredientId: f.ingredientId,
+        name: f.name,
+        lastWeekKg: f.usualKg,
+        wasteRate: f.wasteRate,
+        nextKg: f.nextKg,
+        savedKg: Math.max(0, Math.round((f.usualKg - f.nextKg) * 100) / 100),
+        unit: f.unit,
+        reasons: f.reasons,
+      }));
     if (!lines.length) continue;
     const [o] = await db
       .insert(orders)
       .values({ restaurantId: rest.id, supplierId: s.id, weekStart: nextWeek, lines, status: "draft" })
       .returning();
-    created.push({ ...o, supplier: { name: s.name, email: s.email } });
+    created.push({ ...o, supplier: { id: s.id, name: s.name, email: s.email, phone: s.phone } });
   }
   return Response.json({ orders: created });
 }

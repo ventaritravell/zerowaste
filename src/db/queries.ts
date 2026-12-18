@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
 import type { Db } from "./client";
-import { deliveries, ingredients, orders, restaurants, wasteLogs } from "./schema";
+import { deliveries, ingredients, orders, restaurants, suppliers, wasteLogs } from "./schema";
 import type { IngredientWeek } from "@/domain/orders";
+import { forecastLine, type ForecastLine, type WeekWindow } from "@/domain/forecast";
 import { wasteRate, weekTotals } from "@/domain/metrics";
 import { shiftWeek, weekRange } from "@/domain/week";
 
@@ -162,4 +163,85 @@ export async function getRecentLogs(db: Db, restaurantId: number, limit: number)
     .where(eq(wasteLogs.restaurantId, restaurantId))
     .orderBy(desc(wasteLogs.loggedAt), desc(wasteLogs.id))
     .limit(limit);
+}
+
+const DAY = 86_400_000;
+export const FORECAST_WEEKS = 4;
+
+/** Next week's predicted order per ingredient, from the last 4 rolling weeks of deliveries and bin logs. */
+export async function getForecast(db: Db, restaurantId: number, now: Date): Promise<ForecastLine[]> {
+  const from = new Date(now.getTime() - FORECAST_WEEKS * 7 * DAY);
+  const ings = await db.select().from(ingredients).where(eq(ingredients.restaurantId, restaurantId)).orderBy(asc(ingredients.name));
+  const bought = await db
+    .select({ id: deliveries.ingredientId, kg: deliveries.kg, at: deliveries.deliveredAt })
+    .from(deliveries)
+    .where(and(eq(deliveries.restaurantId, restaurantId), gte(deliveries.deliveredAt, from), lt(deliveries.deliveredAt, now)));
+  const wasted = await db
+    .select({ id: wasteLogs.ingredientId, kg: wasteLogs.kg, at: wasteLogs.loggedAt })
+    .from(wasteLogs)
+    .where(and(eq(wasteLogs.restaurantId, restaurantId), gte(wasteLogs.loggedAt, from), lt(wasteLogs.loggedAt, now)));
+
+  const windows = new Map<number, WeekWindow[]>(
+    ings.map((i) => [i.id, Array.from({ length: FORECAST_WEEKS }, () => ({ bought: 0, wasted: 0, deliveries: 0 }))]),
+  );
+  const slot = (at: Date) => Math.min(FORECAST_WEEKS - 1, Math.floor((at.getTime() - from.getTime()) / (7 * DAY)));
+  for (const b of bought) {
+    const w = windows.get(b.id)?.[slot(b.at)];
+    if (w) {
+      w.bought += b.kg;
+      w.deliveries += 1;
+    }
+  }
+  for (const x of wasted) {
+    const w = x.id === null ? undefined : windows.get(x.id)?.[slot(x.at)];
+    if (w) w.wasted += x.kg;
+  }
+  return ings.flatMap((i) => {
+    const line = forecastLine({
+      ingredientId: i.id,
+      name: i.name,
+      unit: i.unit,
+      supplierId: i.supplierId,
+      packSizeKg: i.packSizeKg,
+      weeks: windows.get(i.id)!,
+    });
+    return line ? [line] : [];
+  });
+}
+
+export type PastOrder = {
+  supplier: string;
+  deliveredAt: string;
+  source: "seed" | "manual" | "order" | "import";
+  lines: Array<{ name: string; kg: number; unit: string }>;
+};
+
+/** The last 4 weeks of deliveries, one entry per supplier delivery, newest first. */
+export async function getPastOrders(db: Db, restaurantId: number, now: Date): Promise<PastOrder[]> {
+  const from = new Date(now.getTime() - FORECAST_WEEKS * 7 * DAY);
+  const rows = await db
+    .select({
+      supplier: suppliers.name,
+      at: deliveries.deliveredAt,
+      source: deliveries.source,
+      name: ingredients.name,
+      kg: deliveries.kg,
+      unit: ingredients.unit,
+    })
+    .from(deliveries)
+    .innerJoin(ingredients, eq(ingredients.id, deliveries.ingredientId))
+    .innerJoin(suppliers, eq(suppliers.id, ingredients.supplierId))
+    .where(and(eq(deliveries.restaurantId, restaurantId), gte(deliveries.deliveredAt, from), lt(deliveries.deliveredAt, now)))
+    .orderBy(desc(deliveries.deliveredAt), asc(suppliers.name), asc(ingredients.name));
+  const out: PastOrder[] = [];
+  for (const r of rows) {
+    const at = r.at.toISOString();
+    const last = out[out.length - 1];
+    if (last && last.deliveredAt === at && last.supplier === r.supplier && last.source === r.source) {
+      last.lines.push({ name: r.name, kg: r.kg, unit: r.unit });
+    } else {
+      out.push({ supplier: r.supplier, deliveredAt: at, source: r.source, lines: [{ name: r.name, kg: r.kg, unit: r.unit }] });
+    }
+  }
+  return out;
 }

@@ -18,8 +18,12 @@ const singular = (w: string) => {
 
 const key = (s: string) => normalize(s).split(" ").map(singular).join(" ");
 
-/** Matches a model label to a catalog ingredient by name/alias (case, accent and plural-insensitive). */
-export function matchIngredient(label: string, ingredients: Candidate[]): { id: number } | null {
+/**
+ * Matches a model label to a catalog ingredient by name/alias (case, accent and plural-insensitive).
+ * strict: whole names only, no single-word overlap, so "oat milk" is not Milk (used for imported orders,
+ * where the model was already asked to use the catalog name when it really is that product).
+ */
+export function matchIngredient(label: string, ingredients: Candidate[], { strict = false } = {}): { id: number } | null {
   const l = key(label);
   if (!l) return null;
   const entries = ingredients.flatMap((i) => [i.name, ...i.aliases].map((n) => ({ id: i.id, k: key(n) })));
@@ -31,6 +35,7 @@ export function matchIngredient(label: string, ingredients: Candidate[]): { id: 
   const contained = entries.find((e) => e.k.includes(" ") && ` ${l} `.includes(` ${e.k} `));
   if (contained) return { id: contained.id };
 
+  if (strict) return null;
   const tokens = new Set(l.split(" "));
   const token = entries.find((e) => !e.k.includes(" ") && tokens.has(e.k));
   return token ? { id: token.id } : null;

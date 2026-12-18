@@ -16,6 +16,10 @@ export type OrderLineJson = {
   wasteRate: number;
   nextKg: number;
   savedKg: number;
+  /** "kg" or "L"; missing on orders made before units existed */
+  unit?: string;
+  /** why the amount changed, from the monthly prediction */
+  reasons?: string[];
 };
 
 export const restaurants = pgTable("restaurants", {
@@ -32,6 +36,8 @@ export const suppliers = pgTable("suppliers", {
   restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   email: text("email").notNull(),
+  /** WhatsApp number orders are sent to; optional */
+  phone: text("phone"),
 });
 
 export const ingredients = pgTable("ingredients", {
@@ -43,6 +49,8 @@ export const ingredients = pgTable("ingredients", {
   category: text("category").notNull(),
   pricePerKg: real("price_per_kg").notNull(),
   packSizeKg: real("pack_size_kg").notNull(),
+  /** "kg" or "L": quantities are stored in this unit (1 L of milk counts as 1 kg in waste maths) */
+  unit: text("unit").notNull().default("kg"),
 });
 
 export const deliveries = pgTable("deliveries", {
@@ -51,7 +59,7 @@ export const deliveries = pgTable("deliveries", {
   ingredientId: integer("ingredient_id").notNull().references(() => ingredients.id, { onDelete: "cascade" }),
   kg: real("kg").notNull(),
   deliveredAt: timestamp("delivered_at", { withTimezone: true }).notNull(),
-  source: text("source", { enum: ["seed", "manual", "order"] }).notNull(),
+  source: text("source", { enum: ["seed", "manual", "order", "import"] }).notNull(),
 });
 
 export const wasteLogs = pgTable("waste_logs", {

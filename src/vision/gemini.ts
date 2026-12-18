@@ -1,6 +1,14 @@
 import { z } from "zod";
-import { VisionUnavailableError, type Detection, type Located, type VisionProvider } from "./types";
-import type { GenerateContentConfig, GenerateContentParameters } from "@google/genai";
+import {
+  VisionUnavailableError,
+  type Detection,
+  type Located,
+  type OrderReader,
+  type OrderSource,
+  type ReadOrderLine,
+  type VisionProvider,
+} from "./types";
+import type { GenerateContentConfig, GenerateContentParameters, Part } from "@google/genai";
 
 const DetectionSchema = z.object({
   item: z.string().min(1),
@@ -67,6 +75,10 @@ function prompt(catalog: string[]) {
 export const DEFAULT_GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
 /** A model that hasn't answered by then is skipped for the next one: a live camera can't wait. */
 const MODEL_TIMEOUT_MS = 4000;
+/** Reading a month of chat or a long invoice takes longer than naming a tomato. */
+const READ_TIMEOUT_MS = 30_000;
+/** The newest part of a long chat is enough for a month of orders. */
+const MAX_CHAT_CHARS = 60_000;
 // Thinking adds seconds and doesn't help name a tomato.
 const NO_THINKING = { thinkingLevel: "MINIMAL" } as unknown as GenerateContentConfig["thinkingConfig"];
 
@@ -83,7 +95,7 @@ async function googleClient(apiKey: string): Promise<GenerateClient> {
   return new GoogleGenAI({ apiKey });
 }
 
-export class GeminiVision implements VisionProvider {
+export class GeminiVision implements VisionProvider, OrderReader {
   constructor(
     private apiKey = process.env.GEMINI_API_KEY,
     private models = geminiModelsFrom(process.env.GEMINI_MODEL),
@@ -92,25 +104,34 @@ export class GeminiVision implements VisionProvider {
   ) {}
 
   async detect(jpegBase64: string, catalog: string[]): Promise<Detection[]> {
-    return parseDetections(await this.ask(jpegBase64, prompt(catalog), RESPONSE_SCHEMA));
+    return parseDetections(await this.ask([jpegPart(jpegBase64)], prompt(catalog), RESPONSE_SCHEMA));
+  }
+
+  async readOrders(source: OrderSource, catalog: string[], today: Date): Promise<ReadOrderLine[]> {
+    const input: Part =
+      "text" in source
+        ? { text: `PAST ORDERS (chat export):\n${source.text.slice(-MAX_CHAT_CHARS)}` }
+        : { inlineData: { mimeType: source.file.mimeType, data: source.file.data } };
+    const timeout = Math.max(this.timeoutMs, READ_TIMEOUT_MS);
+    return parseOrderLines(await this.ask([input], readOrdersPrompt(catalog, today), ORDER_SCHEMA, timeout));
   }
 
   async locate(jpegBase64: string, catalog: string[]): Promise<Located[]> {
-    return parseLocated(await this.ask(jpegBase64, locatePrompt(catalog), LOCATE_SCHEMA));
+    return parseLocated(await this.ask([jpegPart(jpegBase64)], locatePrompt(catalog), LOCATE_SCHEMA));
   }
 
-  /** One image + instruction → JSON text, trying each model in turn. */
-  private async ask(jpegBase64: string, text: string, schema: object): Promise<string | undefined> {
+  /** Input parts + instruction → JSON text, trying each model in turn. */
+  private async ask(input: Part[], text: string, schema: object, timeoutMs = this.timeoutMs): Promise<string | undefined> {
     if (!this.apiKey) throw new VisionUnavailableError("GEMINI_API_KEY is not set");
     const ai = await this.makeClient(this.apiKey);
     const errors: string[] = [];
     for (const model of this.models) {
       const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), this.timeoutMs);
+      const timer = setTimeout(() => abort.abort(), timeoutMs);
       try {
         const res = await ai.models.generateContent({
           model,
-          contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: jpegBase64 } }, { text }] }],
+          contents: [{ role: "user", parts: [...input, { text }] }],
           config: {
             responseMimeType: "application/json",
             responseJsonSchema: schema,
@@ -121,7 +142,7 @@ export class GeminiVision implements VisionProvider {
         });
         return res.text;
       } catch (e) {
-        errors.push(`${model}: ${abort.signal.aborted ? `no answer in ${this.timeoutMs} ms` : e instanceof Error ? e.message : String(e)}`);
+        errors.push(`${model}: ${abort.signal.aborted ? `no answer in ${timeoutMs} ms` : e instanceof Error ? e.message : String(e)}`);
       } finally {
         clearTimeout(timer);
       }
@@ -182,5 +203,67 @@ export function parseLocated(text: string | undefined): Located[] {
     const [y0, x0, y1, x1] = r.data.box_2d.map((n) => Math.min(1000, Math.max(0, n)));
     if (y1 <= y0 || x1 <= x0) return [];
     return [{ item: r.data.item, box: [y0, x0, y1, x1] as Located["box"], confidence: r.data.confidence }];
+  });
+}
+
+const jpegPart = (data: string): Part => ({ inlineData: { mimeType: "image/jpeg", data } });
+
+const ORDER_SCHEMA = {
+  type: "object",
+  properties: {
+    lines: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          date: { type: "string" },
+          item: { type: "string" },
+          quantity: { type: "number" },
+          unit: { type: "string", enum: ["kg", "L"] },
+          price_per_unit: { type: ["number", "null"] },
+          category: { type: "string" },
+        },
+        required: ["date", "item", "quantity", "unit", "price_per_unit", "category"],
+      },
+    },
+  },
+  required: ["lines"],
+};
+
+function readOrdersPrompt(catalog: string[], today: Date) {
+  return [
+    "These are a restaurant's past orders from its distributor: a WhatsApp chat export, or a photo or PDF of a Makro ticket or a supplier invoice.",
+    `Today is ${today.toISOString().slice(0, 10)}. The restaurant's products are: ${catalog.join(", ")}.`,
+    "List every product the restaurant ordered or received, one line per product per order.",
+    "date: the order or delivery date as YYYY-MM-DD. Chat dates like 04/12/2026 are day/month/year. A ticket has one date for all its lines.",
+    "item: the product's name from the list above when it really is that product; otherwise a short plain name (\"oat milk\", not \"milk\").",
+    "quantity and unit: convert to kg, or L for liquids. Turn boxes, crates, packs, bunches or pieces into kg using typical weights (a box of bananas ≈ 18 kg, a dozen eggs ≈ 0.7 kg, a brick of milk = 1 L).",
+    "price_per_unit: € per kg or per L when the price is shown, else null. category: produce, dairy, meat, fish, seafood, bakery, dry goods, drinks or other.",
+    "Skip greetings, questions, cancelled or corrected items (keep only the final amount), prices without a product, and the delivery fee.",
+  ].join("\n");
+}
+
+const OrderLineSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  item: z.string().min(1).max(80),
+  quantity: z.number().positive().max(10_000),
+  unit: z.enum(["kg", "L"]),
+  price_per_unit: z.number().nonnegative().max(1000).nullable(),
+  category: z.string().max(40),
+});
+
+/** Parses the model's order lines; malformed lines are dropped, invalid JSON yields []. */
+export function parseOrderLines(text: string | undefined): ReadOrderLine[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text ?? "");
+  } catch {
+    return [];
+  }
+  const lines = (raw as { lines?: unknown })?.lines;
+  if (!Array.isArray(lines)) return [];
+  return lines.flatMap((l) => {
+    const r = OrderLineSchema.safeParse(l);
+    return r.success ? [r.data] : [];
   });
 }

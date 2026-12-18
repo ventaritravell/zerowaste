@@ -18,6 +18,10 @@ export type OrderLine = {
   wasteRate: number;
   nextKg: number;
   savedKg: number;
+  /** "kg" or "L" */
+  unit?: string;
+  /** why the amount changed, from the monthly prediction */
+  reasons?: string[];
 };
 
 export const MAX_CUT = 0.5;

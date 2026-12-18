@@ -23,3 +23,21 @@ export class VisionUnavailableError extends Error {
 }
 
 export const CONFIDENCE_THRESHOLD = 0.7;
+
+/** A WhatsApp chat export (text), or a photo / PDF of a Makro ticket or distributor invoice. */
+export type OrderSource = { text: string } | { file: { mimeType: string; data: string } };
+
+/** One ordered item read from past orders. quantity is in unit: "kg", or "L" for liquids. */
+export type ReadOrderLine = {
+  date: string;
+  item: string;
+  quantity: number;
+  unit: "kg" | "L";
+  price_per_unit: number | null;
+  category: string;
+};
+
+export interface OrderReader {
+  /** Reads past orders into lines. Throws VisionUnavailableError when the model can't be reached. */
+  readOrders(source: OrderSource, catalog: string[], today: Date): Promise<ReadOrderLine[]>;
+}

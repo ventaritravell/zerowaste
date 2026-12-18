@@ -13,6 +13,11 @@ type SeedIngredient = {
   weeklyKg: number;
   /** relative tendency to be wasted */
   wasteWeight: number;
+  unit?: "kg" | "L";
+  /** kg per week offset when it isn't the same every week */
+  weekly?: Record<number, number>;
+  /** extra mid-week (Wednesday) deliveries: the kitchen ran out */
+  topUp?: { kg: number; weeks: number[] };
 };
 
 const CATALOG: SeedIngredient[] = [
@@ -27,7 +32,13 @@ const CATALOG: SeedIngredient[] = [
   { name: "Chicken", aliases: ["pollo", "chicken breast", "poultry"], category: "meat", pricePerKg: 6.5, packSizeKg: 2, supplier: "market", weeklyKg: 18, wasteWeight: 0.8 },
   { name: "Hake", aliases: ["merluza", "fish", "white fish"], category: "fish", pricePerKg: 12.0, packSizeKg: 1, supplier: "market", weeklyKg: 8, wasteWeight: 0.9 },
   { name: "Mussels", aliases: ["mussel", "mejillones", "shellfish"], category: "seafood", pricePerKg: 4.5, packSizeKg: 2, supplier: "market", weeklyKg: 10, wasteWeight: 1.2 },
-  { name: "Cream", aliases: ["nata", "dairy cream", "milk"], category: "dairy", pricePerKg: 4.2, packSizeKg: 1, supplier: "market", weeklyKg: 6, wasteWeight: 1.0 },
+  { name: "Cream", aliases: ["nata", "dairy cream", "single cream"], category: "dairy", pricePerKg: 4.2, packSizeKg: 1, supplier: "market", weeklyKg: 6, wasteWeight: 1.0 },
+  // The monthly-prediction story: bananas keep ending up in the bin, milk keeps running out.
+  { name: "Bananas", aliases: ["banana", "platano", "platanos", "plátano", "plátanos"], category: "produce", pricePerKg: 1.6, packSizeKg: 3, supplier: "produce", weeklyKg: 15, wasteWeight: 3.0 },
+  {
+    name: "Milk", aliases: ["leche", "whole milk", "leche entera"], category: "dairy", pricePerKg: 1.0, packSizeKg: 6, supplier: "market", weeklyKg: 12,
+    wasteWeight: 0.1, unit: "L", weekly: { [-3]: 12, [-2]: 12, [-1]: 18, [0]: 18 }, topUp: { kg: 6, weeks: [-3, -2, -1] },
+  },
 ];
 
 /** € waste rate per past week: the kitchen's first week, then two weeks of improvement. */
@@ -45,6 +56,8 @@ const CURRENT_WEEK_LOGS: Array<{ name: string; kg: number; day: number; hour: nu
   { name: "Hake", kg: 0.4, day: 0, hour: 23 },
   { name: "Peppers", kg: 0.6, day: 1, hour: 23 },
   { name: "Lettuce", kg: 0.5, day: 2, hour: 22 },
+  { name: "Bananas", kg: 1.2, day: 1, hour: 17 },
+  { name: "Bananas", kg: 0.9, day: 3, hour: 16 },
 ];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -60,6 +73,7 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
   const [produce, market] = await db
     .insert(suppliers)
     .values([
+      // no WhatsApp numbers in the demo: the kitchen adds its distributor's real one on the orders page
       { restaurantId: rest.id, name: "Huerta Fresca", email: "pedidos@huertafresca.example" },
       { restaurantId: rest.id, name: "Mercat Central Wholesale", email: "orders@mercatcentral.example" },
     ])
@@ -76,6 +90,7 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
         category: c.category,
         pricePerKg: c.pricePerKg,
         packSizeKg: c.packSizeKg,
+        unit: c.unit ?? "kg",
       })),
     )
     .returning();
@@ -85,24 +100,27 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
     const start = shiftWeek(now, offset);
     const deliveredAt = atWeekTime(start, 0, 8);
     if (deliveredAt > now) continue;
-    await db.insert(deliveries).values(
-      CATALOG.map((c) => ({
-        restaurantId: rest.id,
-        ingredientId: byName.get(c.name)!.id,
-        kg: round1(c.weeklyKg * PURCHASE_FACTOR[offset]),
-        deliveredAt,
-        source: "seed" as const,
-      })),
-    );
+    const kgOf = (c: SeedIngredient) => round1((c.weekly?.[offset] ?? c.weeklyKg) * PURCHASE_FACTOR[offset]);
+    const topUpAt = atWeekTime(start, 2, 9);
+    const rows = CATALOG.flatMap((c) => {
+      const ingredientId = byName.get(c.name)!.id;
+      const main = { restaurantId: rest.id, ingredientId, kg: kgOf(c), deliveredAt, source: "seed" as const };
+      const extra = c.topUp?.weeks.includes(offset) && topUpAt <= now
+        ? [{ restaurantId: rest.id, ingredientId, kg: c.topUp.kg, deliveredAt: topUpAt, source: "import" as const }]
+        : [];
+      return [main, ...extra];
+    });
+    await db.insert(deliveries).values(rows);
 
     const rate = PAST_RATES[offset];
     if (rate === undefined) continue;
     // scale per-ingredient weights so the week's € waste rate equals `rate` exactly
-    const purchasedEur = CATALOG.reduce((s, c) => s + round1(c.weeklyKg * PURCHASE_FACTOR[offset]) * c.pricePerKg, 0);
-    const weightedEur = CATALOG.reduce((s, c) => s + c.wasteWeight * c.weeklyKg * c.pricePerKg, 0);
+    const price = new Map(CATALOG.map((c) => [byName.get(c.name)!.id, c.pricePerKg]));
+    const purchasedEur = rows.reduce((t, r) => t + r.kg * price.get(r.ingredientId)!, 0);
+    const weightedEur = CATALOG.reduce((t, c) => t + c.wasteWeight * kgOf(c) * c.pricePerKg, 0);
     const k = (rate * purchasedEur) / weightedEur;
     const logs = CATALOG.flatMap((c, idx) => {
-      const totalKg = k * c.wasteWeight * c.weeklyKg;
+      const totalKg = k * c.wasteWeight * kgOf(c);
       const parts = [0.5, 0.3, 0.2];
       return parts.map((p, j) => {
         const kg = totalKg * p;

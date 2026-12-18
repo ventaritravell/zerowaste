@@ -115,7 +115,7 @@ describe("detectHandler", () => {
       db,
       provider: fake(async () => [
         { item: "tomato", category: "produce", estimated_weight_kg: 0.2, confidence: 0.5 },
-        { item: "banana peel", category: "produce", estimated_weight_kg: 0.1, confidence: 0.95 },
+        { item: "pineapple top", category: "produce", estimated_weight_kg: 0.1, confidence: 0.95 },
       ]),
     });
     const json = await res.json();

@@ -24,7 +24,7 @@ describe("queries", () => {
 
   it("returns one row per ingredient for the current week", async () => {
     const rows = await getIngredientWeeks(db, rid, shiftWeek(NOW, 0));
-    expect(rows).toHaveLength(12);
+    expect(rows).toHaveLength(14);
     expect(rows.every((r) => r.purchasedKg > 0)).toBe(true);
   });
 
