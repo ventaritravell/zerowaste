@@ -1,20 +1,23 @@
 @import "tailwindcss";
 
 /*
-  Kitchen palette: stainless steel counters, order-ticket paper,
-  tomato red for money lost, basil green for waste avoided.
+  Fresh-produce palette: lime for the live numbers, deep forest green for text and controls,
+  pale sage page, white rounded cards. Red is kept only for money lost.
 */
 @theme {
-  --color-steel: #e6eaec;
-  --color-steel-dark: #c9d1d4;
-  --color-ink: #1c2426;
-  --color-ink-soft: #52605f;
-  --color-ticket: #fffdf7;
-  --color-tomato: #d8452b;
-  --color-tomato-soft: #fbe3dd;
-  --color-basil: #2f7d4f;
-  --color-basil-soft: #dcefe2;
-  --font-display: var(--font-barlow), "Arial Narrow", sans-serif;
+  --color-steel: #eef1e3;
+  --color-steel-dark: #dde3cd;
+  --color-row: #f2f4ec;
+  --color-ink: #133311;
+  --color-ink-soft: #5d6a57;
+  --color-ticket: #ffffff;
+  --color-lime: #c5e81e;
+  --color-lime-soft: #eef8c8;
+  --color-tomato: #c8432b;
+  --color-tomato-soft: #fbe6df;
+  --color-basil: #3f7d10;
+  --color-basil-soft: #eef8c8;
+  --font-display: var(--font-archivo), "Arial Black", sans-serif;
   --font-sans: var(--font-public), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
@@ -23,29 +26,18 @@ body {
   background: var(--color-steel);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  /* brushed-steel grain */
-  background-image: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.25) 0 1px, transparent 1px 3px);
 }
 
-/* Order-ticket paper with a perforated bottom edge */
+/* White rounded card (kept the old class name so every page picks it up) */
 .ticket {
   background: var(--color-ticket);
-  box-shadow: 0 1px 0 rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(28 36 38 / 0.25);
-  position: relative;
+  border-radius: 1.75rem;
+  box-shadow: 0 1px 2px rgb(19 51 17 / 0.05), 0 12px 32px -18px rgb(19 51 17 / 0.3);
   padding-bottom: 1.25rem;
-}
-.ticket::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -8px;
-  height: 8px;
-  background: radial-gradient(circle at 6px 0, var(--color-ticket) 6px, transparent 6.5px) 0 0 / 12px 8px repeat-x;
 }
 
 .ticket-rule {
-  border-top: 1px dashed var(--color-steel-dark);
+  border-top: 1px solid var(--color-steel-dark);
 }
 
 /* new ticket lines print in */
@@ -89,6 +81,6 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-basil);
+  outline: 3px solid var(--color-lime);
   outline-offset: 2px;
 }

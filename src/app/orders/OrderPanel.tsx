@@ -47,7 +47,7 @@ export function OrderPanel({ restaurantName, initial }: { restaurantName: string
         <button
           onClick={generate}
           disabled={busy}
-          className="rounded-lg bg-ink px-5 py-3 font-display text-xl font-bold uppercase tracking-wide text-white hover:bg-ink/90 disabled:opacity-50"
+          className="rounded-full bg-ink px-5 py-3 font-display text-xl font-bold uppercase tracking-wide text-white hover:bg-ink/90 disabled:opacity-50"
         >
           {busy ? "Working it out…" : "Generate adjusted supplier order"}
         </button>
@@ -129,24 +129,24 @@ function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; rest
         </tbody>
       </table>
 
-      <details className="mt-4 rounded-md bg-steel/50 p-3 text-sm">
+      <details className="mt-4 rounded-2xl bg-row p-3 text-sm">
         <summary className="cursor-pointer font-medium">Email to {order.supplier.name}</summary>
         <p className="mt-2 font-medium">{mail.subject}</p>
         <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-relaxed text-ink">{mail.body}</pre>
       </details>
 
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
-        <button onClick={copy} className="rounded-md border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
+        <button onClick={copy} className="rounded-full border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
           {copied ? "Copied" : "Copy email"}
         </button>
-        <a href={mailto} className="rounded-md border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
+        <a href={mailto} className="rounded-full border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
           Open in mail app
         </a>
-        <button onClick={downloadCsv} className="rounded-md border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
+        <button onClick={downloadCsv} className="rounded-full border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
           Download CSV
         </button>
         {order.status === "draft" && (
-          <button onClick={onAccept} className="ml-auto rounded-md bg-basil px-4 py-1.5 font-medium text-white hover:brightness-110">
+          <button onClick={onAccept} className="ml-auto rounded-full bg-lime px-5 py-1.5 font-semibold text-ink hover:brightness-95">
             Accept order
           </button>
         )}

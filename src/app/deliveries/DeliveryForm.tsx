@@ -36,7 +36,7 @@ export function DeliveryForm({ catalog }: { catalog: { id: number; name: string 
         <select
           value={ingredientId}
           onChange={(e) => setIngredientId(e.target.value ? Number(e.target.value) : "")}
-          className="mt-1 rounded-lg border border-steel-dark bg-white px-3 py-2 text-sm text-ink"
+          className="mt-1 rounded-full border border-steel-dark bg-row px-4 py-2 text-sm text-ink"
         >
           <option value="">Choose…</option>
           {catalog.map((c) => (
@@ -52,10 +52,10 @@ export function DeliveryForm({ catalog }: { catalog: { id: number; name: string 
           value={kg}
           onChange={(e) => setKg(e.target.value)}
           inputMode="decimal"
-          className="mt-1 rounded-lg border border-steel-dark bg-white px-3 py-2 text-sm text-ink"
+          className="mt-1 rounded-full border border-steel-dark bg-row px-4 py-2 text-sm text-ink"
         />
       </label>
-      <button disabled={saving} className="rounded-lg bg-ink px-4 py-2 font-medium text-white disabled:opacity-50">
+      <button disabled={saving} className="rounded-full bg-ink px-4 py-2 font-medium text-white disabled:opacity-50">
         Record delivery
       </button>
       {error && <p className="w-full text-sm text-tomato">{error}</p>}

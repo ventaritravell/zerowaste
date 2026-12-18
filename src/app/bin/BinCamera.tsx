@@ -172,13 +172,13 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
       <section aria-label="Bin camera">
-        <div className="relative aspect-video overflow-hidden rounded-xl bg-ink">
+        <div className="relative aspect-video overflow-hidden rounded-[2rem] bg-ink">
           <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
           {camError && <p className="absolute inset-0 grid place-items-center p-8 text-center text-white/80">{camError}</p>}
           <div className="absolute left-3 top-3 flex gap-2 font-mono text-[11px] uppercase tracking-wider">
-            <span className="rounded bg-black/60 px-2 py-1 text-white">{ready ? "● live" : "camera off"}</span>
+            <span className="rounded-full bg-black/60 px-3 py-1 text-white">{ready ? "● live" : "camera off"}</span>
             {auto && (
-              <span className={`rounded px-2 py-1 ${motion ? "bg-tomato text-white" : "bg-black/60 text-white/80"}`}>
+              <span className={`rounded-full px-3 py-1 ${motion ? "bg-tomato text-white" : "bg-black/60 text-white/80"}`}>
                 {motion ? "movement…" : "watching bin"}
               </span>
             )}
@@ -192,11 +192,11 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
           <button
             onClick={capture}
             disabled={!ready || busy}
-            className="rounded-lg bg-tomato px-6 py-3 font-display text-xl font-bold uppercase tracking-wide text-white shadow hover:brightness-110 disabled:opacity-50"
+            className="rounded-full bg-lime px-7 py-3 font-display text-xl font-black uppercase tracking-wide text-ink shadow hover:brightness-95 disabled:opacity-50"
           >
             Log throw
           </button>
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-steel-dark bg-white/60 px-4 py-3 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 rounded-full border border-steel-dark bg-white px-4 py-3 text-sm">
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} disabled={!ready} className="accent-basil" />
             Log automatically when something goes in
           </label>
@@ -209,7 +209,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
         {notice && (
           <p
             role="status"
-            className={`mt-4 rounded-lg px-4 py-3 text-sm ${notice.tone === "warn" ? "bg-tomato-soft text-tomato" : "bg-white/70 text-ink"}`}
+            className={`mt-4 rounded-2xl px-4 py-3 text-sm ${notice.tone === "warn" ? "bg-tomato-soft text-tomato" : "bg-white/70 text-ink"}`}
           >
             {notice.text}
           </p>
@@ -311,14 +311,14 @@ function ConfirmCard({
   }
 
   return (
-    <div className="mt-2 rounded-md bg-tomato-soft/60 p-3 font-sans text-xs">
+    <div className="mt-2 rounded-2xl bg-lime-soft p-3 font-sans text-xs">
       <p className="font-medium text-ink">Check this one — the camera wasn&apos;t sure.</p>
       <div className="mt-2 flex gap-2">
         <select
           aria-label="Ingredient"
           value={ingredientId}
           onChange={(e) => setIngredientId(e.target.value ? Number(e.target.value) : "")}
-          className="flex-1 rounded border border-steel-dark bg-white px-2 py-1"
+          className="flex-1 rounded-full border border-steel-dark bg-white px-3 py-1"
         >
           <option value="">Not in catalog…</option>
           {catalog.map((c) => (
@@ -332,13 +332,13 @@ function ConfirmCard({
           value={kg}
           onChange={(e) => setKg(e.target.value)}
           inputMode="decimal"
-          className="w-16 rounded border border-steel-dark bg-white px-2 py-1"
+          className="w-16 rounded-full border border-steel-dark bg-white px-3 py-1"
         />
         <span className="self-center text-ink-soft">kg</span>
       </div>
       {error && <p className="mt-1 text-tomato">{error}</p>}
       <div className="mt-2 flex gap-2">
-        <button disabled={saving} onClick={save} className="rounded bg-ink px-3 py-1 font-medium text-white disabled:opacity-50">
+        <button disabled={saving} onClick={save} className="rounded-full bg-ink px-3 py-1 font-medium text-white disabled:opacity-50">
           Save
         </button>
         <button disabled={saving} onClick={remove} className="rounded px-3 py-1 text-ink-soft underline underline-offset-2">
@@ -390,7 +390,7 @@ function ManualLog({
   return (
     <form
       onSubmit={submit}
-      className={`mt-6 rounded-xl border p-4 ${highlight ? "border-tomato bg-tomato-soft/40" : "border-steel-dark bg-white/50"}`}
+      className={`mt-6 rounded-[1.75rem] border p-5 ${highlight ? "border-tomato bg-tomato-soft/40" : "border-transparent bg-white shadow-sm"}`}
     >
       <h2 className="font-display text-lg font-bold uppercase tracking-wide">Log by hand</h2>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -399,7 +399,7 @@ function ManualLog({
           aria-label="Ingredient"
           value={ingredientId}
           onChange={(e) => setIngredientId(e.target.value ? Number(e.target.value) : "")}
-          className="min-w-40 flex-1 rounded-lg border border-steel-dark bg-white px-3 py-2"
+          className="min-w-40 flex-1 rounded-full border border-steel-dark bg-row px-4 py-2"
         >
           <option value="">Ingredient…</option>
           {catalog.map((c) => (
@@ -414,9 +414,9 @@ function ManualLog({
           value={kg}
           onChange={(e) => setKg(e.target.value)}
           inputMode="decimal"
-          className="w-24 rounded-lg border border-steel-dark bg-white px-3 py-2"
+          className="w-24 rounded-full border border-steel-dark bg-row px-4 py-2"
         />
-        <button disabled={saving} className="rounded-lg bg-ink px-4 py-2 font-medium text-white disabled:opacity-50">
+        <button disabled={saving} className="rounded-full bg-ink px-4 py-2 font-medium text-white disabled:opacity-50">
           Log it
         </button>
       </div>

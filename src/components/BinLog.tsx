@@ -14,33 +14,35 @@ export type LogEntry = {
 const time = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-function SourceTag({ e }: { e: LogEntry }) {
-  const label = e.corrected ? "fixed by cook" : e.source === "manual" ? "by hand" : `camera ${Math.round((e.confidence ?? 0) * 100)}%`;
-  return <span className="text-[10px] uppercase tracking-wider text-ink-soft">{label}</span>;
-}
+const sourceLabel = (e: LogEntry) =>
+  e.corrected ? "fixed by cook" : e.source === "manual" ? "by hand" : `camera ${Math.round((e.confidence ?? 0) * 100)}%`;
 
-/** Recent throws printed like a kitchen order ticket. */
+/** Recent throws, listed like a statement: what went in the bin and what it cost. */
 export function BinLog({ entries, title = "Bin log" }: { entries: LogEntry[]; title?: string }) {
   return (
-    <section className="ticket rounded-t-md px-5 pt-4 font-mono text-sm" aria-label={title}>
+    <section className="ticket px-5 pt-5 text-sm" aria-label={title}>
       <div className="flex items-baseline justify-between">
-        <h2 className="font-display text-lg font-bold uppercase tracking-wide">{title}</h2>
-        <span className="text-[11px] text-ink-soft">newest first</span>
+        <h2 className="font-display text-xl font-extrabold">{title}</h2>
+        <span className="text-xs font-medium text-ink-soft">newest first</span>
       </div>
-      <div className="ticket-rule mt-2" />
       {entries.length === 0 ? (
         <p className="py-6 text-center text-ink-soft">Nothing in the bin yet. Log a throw from the bin camera.</p>
       ) : (
-        <ul>
+        <ul className="mt-3 space-y-2">
           {entries.map((e) => (
-            <li key={e.id} className="print-in flex items-start gap-3 border-b border-dashed border-steel-dark/70 py-2 last:border-0">
-              <span className="w-20 shrink-0 text-[11px] leading-5 text-ink-soft">{time(e.loggedAt)}</span>
-              <span className="flex-1 leading-5">
-                {e.label} <span className="text-ink-soft">· {fmtKg(e.kg)}</span>
-                <br />
-                <SourceTag e={e} />
+            <li key={e.id} className="print-in flex items-center gap-3 rounded-2xl bg-row px-3 py-2.5">
+              <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-ink font-display font-black text-lime">
+                {e.label.charAt(0)}
               </span>
-              <span className={`leading-5 font-semibold ${e.cost > 0 ? "text-tomato" : "text-ink-soft"}`}>
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate font-semibold">
+                  {e.label} <span className="font-normal text-ink-soft">· {fmtKg(e.kg)}</span>
+                </span>
+                <span className="text-xs text-ink-soft">
+                  {time(e.loggedAt)} · {sourceLabel(e)}
+                </span>
+              </span>
+              <span className={`font-semibold tabular-nums ${e.cost > 0 ? "text-ink" : "text-ink-soft"}`}>
                 {e.cost > 0 ? `−${fmtEur(e.cost)}` : "—"}
               </span>
             </li>

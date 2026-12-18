@@ -90,7 +90,7 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
             aria-valuemin={0}
             aria-valuemax={100}
           >
-            <div className="h-3 rounded-full bg-basil" style={{ width: `${badge.progress * 100}%` }} />
+            <div className="h-3 rounded-full bg-lime" style={{ width: `${badge.progress * 100}%` }} />
           </div>
         </div>
 

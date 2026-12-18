@@ -9,21 +9,24 @@ const LINKS = [
 
 export function KitchenNav({ restaurant, active, badgeHref }: { restaurant: string; active: string; badgeHref: string }) {
   return (
-    <header className="border-b border-steel-dark bg-steel/80 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3">
-        <Link href="/" className="font-display text-2xl font-extrabold uppercase tracking-wide text-ink">
-          {restaurant}
-          <span className="ml-2 align-middle font-mono text-[11px] font-medium tracking-normal text-ink-soft normal-case">
-            zero-waste kitchen
+    <header className="sticky top-0 z-20 bg-steel/85 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+        <Link href="/" className="flex items-center gap-3 text-ink">
+          <span aria-hidden className="grid size-10 place-items-center rounded-full bg-ink font-display text-lg font-black text-lime">
+            {restaurant.charAt(0)}
+          </span>
+          <span className="leading-tight">
+            <span className="block text-[11px] text-ink-soft">zero-waste kitchen</span>
+            <span className="block font-display text-lg font-extrabold">{restaurant}</span>
           </span>
         </Link>
-        <nav className="flex flex-1 flex-wrap gap-1 text-sm">
+        <nav className="order-last flex w-full gap-1 overflow-x-auto rounded-full bg-ink p-1.5 text-sm sm:order-none sm:w-auto sm:flex-1 sm:justify-center md:flex-none">
           {LINKS.map((l) => (
             <Link
               key={l.href}
               href={l.href}
               aria-current={active === l.href ? "page" : undefined}
-              className="rounded-md px-3 py-1.5 text-ink-soft hover:bg-white/70 hover:text-ink aria-[current=page]:bg-ink aria-[current=page]:text-white"
+              className="shrink-0 rounded-full px-4 py-2 text-white/75 hover:text-white aria-[current=page]:bg-lime aria-[current=page]:font-semibold aria-[current=page]:text-ink"
             >
               {l.label}
             </Link>
@@ -31,7 +34,7 @@ export function KitchenNav({ restaurant, active, badgeHref }: { restaurant: stri
         </nav>
         <Link
           href={badgeHref}
-          className="rounded-md border border-basil px-3 py-1.5 text-sm font-medium text-basil hover:bg-basil hover:text-white"
+          className="ml-auto rounded-full bg-lime px-4 py-2 text-sm font-semibold text-ink shadow-sm hover:brightness-95"
         >
           Public badge ↗
         </Link>
