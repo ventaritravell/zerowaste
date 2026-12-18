@@ -118,6 +118,23 @@ export async function getKgAvoided(db: Db, restaurantId: number): Promise<number
   return accepted.reduce((s, o) => s + o.lines.reduce((t, l) => t + l.savedKg, 0), 0);
 }
 
+export async function getRecentDeliveries(db: Db, restaurantId: number, limit: number) {
+  return db
+    .select({
+      id: deliveries.id,
+      name: ingredients.name,
+      kg: deliveries.kg,
+      deliveredAt: deliveries.deliveredAt,
+      source: deliveries.source,
+      cost: sql<number>`${deliveries.kg} * ${ingredients.pricePerKg}`,
+    })
+    .from(deliveries)
+    .innerJoin(ingredients, eq(ingredients.id, deliveries.ingredientId))
+    .where(eq(deliveries.restaurantId, restaurantId))
+    .orderBy(desc(deliveries.deliveredAt), asc(ingredients.name))
+    .limit(limit);
+}
+
 export async function getRecentLogs(db: Db, restaurantId: number, limit: number) {
   return db
     .select({
