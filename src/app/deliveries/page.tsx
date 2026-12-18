@@ -16,7 +16,6 @@ async function DeliveriesPageContent() {
   const rest = await currentRestaurant(db);
   if (!rest) return <p className="p-10">No restaurant found. Run <code>npm run db:seed</code>.</p>;
   const [catalog, rows] = await Promise.all([restaurantIngredients(db, rest.id), getRecentDeliveries(db, rest.id, 60)]);
-  const now = Date.now();
 
   return (
     <>
@@ -39,7 +38,7 @@ async function DeliveriesPageContent() {
           </thead>
           <tbody className="font-mono">
             {rows.map((r) => (
-              <tr key={r.id} className={`border-b border-dashed border-steel-dark/70 ${r.deliveredAt.getTime() > now ? "text-basil" : ""}`}>
+              <tr key={r.id} className={`border-b border-dashed border-steel-dark/70 ${r.upcoming ? "text-basil" : ""}`}>
                 <td className="py-1.5">
                   {r.deliveredAt.toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short" })}
                 </td>
@@ -48,7 +47,7 @@ async function DeliveriesPageContent() {
                 <td className="text-right">{fmtEur(Number(r.cost))}</td>
                 <td className="pl-4 font-sans text-xs text-ink-soft">
                   {SOURCE[r.source]}
-                  {r.deliveredAt.getTime() > now ? " · booked" : ""}
+                  {r.upcoming ? " · booked" : ""}
                 </td>
               </tr>
             ))}

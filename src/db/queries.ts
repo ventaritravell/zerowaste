@@ -127,6 +127,7 @@ export async function getRecentDeliveries(db: Db, restaurantId: number, limit: n
       deliveredAt: deliveries.deliveredAt,
       source: deliveries.source,
       cost: sql<number>`${deliveries.kg} * ${ingredients.pricePerKg}`,
+      upcoming: sql<boolean>`${deliveries.deliveredAt} > now()`,
     })
     .from(deliveries)
     .innerJoin(ingredients, eq(ingredients.id, deliveries.ingredientId))

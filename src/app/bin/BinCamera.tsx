@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { fmtEur, fmtKg } from "@/domain/format";
 
 type CatalogItem = { id: number; name: string; pricePerKg: number };
@@ -44,12 +45,18 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
   const [notice, setNotice] = useState<{ tone: "warn" | "info"; text: string } | null>(null);
   const [visionDown, setVisionDown] = useState(false);
   const busyRef = useRef(false);
+  const router = useRouter();
 
   useEffect(() => {
     let stream: MediaStream | null = null;
-    navigator.mediaDevices
-      ?.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "environment" }, audio: false })
+    let cancelled = false;
+    const md = navigator.mediaDevices;
+    (md
+      ? md.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "environment" }, audio: false })
+      : Promise.reject(new Error("no camera api"))
+    )
       .then((s) => {
+        if (cancelled) return s.getTracks().forEach((t) => t.stop());
         stream = s;
         if (videoRef.current) {
           videoRef.current.srcObject = s;
@@ -57,8 +64,10 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
         }
       })
       .catch(() => setCamError("Camera not available. Allow camera access, or use a photo or log by hand."));
-    if (!navigator.mediaDevices) setCamError("This browser can't open a camera. Use a photo or log by hand.");
-    return () => stream?.getTracks().forEach((t) => t.stop());
+    return () => {
+      cancelled = true;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
   }, []);
 
   const send = useCallback(
@@ -79,7 +88,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
           return;
         }
         if (res.status === 401) {
-          window.location.href = "/login?next=/bin";
+          router.push("/login?next=/bin");
           return;
         }
         if (!res.ok) throw new Error(String(res.status));
@@ -99,7 +108,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
         setBusy(false);
       }
     },
-    [],
+    [router],
   );
 
   const capture = useCallback(() => {
@@ -234,6 +243,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
               {items.map((it) => (
                 <li key={it.logId} className="print-in border-b border-dashed border-steel-dark/70 py-2 last:border-0">
                   <div className="flex items-start gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- local data: URL thumbnail, nothing to optimize */}
                     {it.thumb && <img src={it.thumb} alt="" className="h-10 w-14 rounded object-cover" />}
                     <span className="flex-1 leading-5">
                       {it.label} <span className="text-ink-soft">· {fmtKg(it.kg)}</span>
