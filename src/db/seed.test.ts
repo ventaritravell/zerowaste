@@ -43,6 +43,16 @@ describe("seed", () => {
     expect(w1.wasted / w1.purchased).toBeLessThan(0.13);
   });
 
+  it("delivers whole supplier packs, so orders never round above last week", async () => {
+    const db = await createMemoryDb();
+    await seed(db, NOW);
+    const rows = await db
+      .select({ kg: deliveries.kg, pack: ingredients.packSizeKg })
+      .from(deliveries)
+      .innerJoin(ingredients, sql`${ingredients.id} = ${deliveries.ingredientId}`);
+    for (const r of rows) expect(Math.abs(r.kg / r.pack - Math.round(r.kg / r.pack))).toBeLessThan(1e-9);
+  });
+
   it("is idempotent", async () => {
     const db = await createMemoryDb();
     await seed(db, NOW);

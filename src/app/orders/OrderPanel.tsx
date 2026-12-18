@@ -1,0 +1,156 @@
+"use client";
+
+import { useState } from "react";
+import { orderCsv, orderEmail, type OrderLine } from "@/domain/orders";
+import { fmtKg, fmtPct } from "@/domain/format";
+
+export type OrderView = {
+  id: number;
+  status: "draft" | "accepted";
+  weekStart: string;
+  lines: OrderLine[];
+  supplier: { name: string; email: string };
+};
+
+const mondayLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long" });
+
+export function OrderPanel({ restaurantName, initial }: { restaurantName: string; initial: OrderView[] }) {
+  const [orders, setOrders] = useState<OrderView[]>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function generate() {
+    setBusy(true);
+    setError(null);
+    const res = await fetch("/api/orders", { method: "POST" });
+    setBusy(false);
+    if (!res.ok) return setError("Couldn't generate the order. Try again.");
+    const { orders: created } = (await res.json()) as {
+      orders: Array<Omit<OrderView, "weekStart"> & { weekStart: string }>;
+    };
+    // keep accepted orders, replace drafts
+    setOrders((prev) => [...prev.filter((o) => o.status === "accepted"), ...created]);
+  }
+
+  async function accept(id: number) {
+    const res = await fetch(`/api/orders/${id}/accept`, { method: "POST" });
+    if (!res.ok && res.status !== 409) return setError("Couldn't accept the order. Try again.");
+    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status: "accepted" } : o)));
+  }
+
+  const totalSaved = orders.reduce((s, o) => s + o.lines.reduce((t, l) => t + l.savedKg, 0), 0);
+
+  return (
+    <div className="mt-6">
+      <div className="flex flex-wrap items-center gap-4">
+        <button
+          onClick={generate}
+          disabled={busy}
+          className="rounded-lg bg-ink px-5 py-3 font-display text-xl font-bold uppercase tracking-wide text-white hover:bg-ink/90 disabled:opacity-50"
+        >
+          {busy ? "Working it out…" : "Generate adjusted supplier order"}
+        </button>
+        {orders.length > 0 && (
+          <p className="font-mono text-sm text-basil">
+            {fmtKg(totalSaved)} less than last week, before it&apos;s grown or shipped.
+          </p>
+        )}
+      </div>
+      {error && <p className="mt-3 text-sm text-tomato">{error}</p>}
+
+      <div className="mt-8 space-y-10">
+        {orders.map((o) => (
+          <OrderCard key={o.id} order={o} restaurantName={restaurantName} onAccept={() => accept(o.id)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; restaurantName: string; onAccept: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const mail = orderEmail(order.supplier.name, restaurantName, new Date(new Date(order.weekStart).getTime() - 7 * 86_400_000), order.lines);
+  const mailto = `mailto:${order.supplier.email}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}`;
+
+  function downloadCsv() {
+    const blob = new Blob([orderCsv(order.lines)], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${order.supplier.name.toLowerCase().replace(/\W+/g, "-")}-order-${order.weekStart.slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function copy() {
+    await navigator.clipboard.writeText(`${mail.subject}\n\n${mail.body}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <article className="ticket print-in rounded-t-md px-6 pt-5" aria-label={`Order for ${order.supplier.name}`}>
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h2 className="font-display text-2xl font-bold uppercase tracking-wide">{order.supplier.name}</h2>
+          <p className="font-mono text-xs text-ink-soft">
+            for delivery {mondayLabel(order.weekStart)} · {order.supplier.email}
+          </p>
+        </div>
+        {order.status === "accepted" ? (
+          <span className="rounded-full bg-basil-soft px-3 py-1 text-sm font-medium text-basil">
+            Booked for {mondayLabel(order.weekStart).split(" ")[0]}
+          </span>
+        ) : (
+          <span className="rounded-full bg-steel px-3 py-1 text-sm text-ink-soft">Draft</span>
+        )}
+      </header>
+
+      <table className="mt-4 w-full font-mono text-sm">
+        <thead className="text-left font-sans text-xs uppercase tracking-wider text-ink-soft">
+          <tr className="ticket-rule">
+            <th className="py-2 font-medium">Ingredient</th>
+            <th className="py-2 text-right font-medium">Bought last 7 days</th>
+            <th className="py-2 text-right font-medium">Wasted</th>
+            <th className="py-2 text-right font-medium">Order next week</th>
+            <th className="py-2 text-right font-medium">Not ordered</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.lines.map((l) => (
+            <tr key={l.ingredientId} className="border-t border-dashed border-steel-dark/70">
+              <td className="py-1.5 font-sans">{l.name}</td>
+              <td className="text-right">{fmtKg(l.lastWeekKg)}</td>
+              <td className={`text-right ${l.wasteRate > 0.1 ? "text-tomato" : ""}`}>{fmtPct(l.wasteRate)}</td>
+              <td className="text-right font-semibold">{fmtKg(l.nextKg)}</td>
+              <td className="text-right text-basil">{l.savedKg > 0 ? `−${fmtKg(l.savedKg)}` : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <details className="mt-4 rounded-md bg-steel/50 p-3 text-sm">
+        <summary className="cursor-pointer font-medium">Email to {order.supplier.name}</summary>
+        <p className="mt-2 font-medium">{mail.subject}</p>
+        <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-relaxed text-ink">{mail.body}</pre>
+      </details>
+
+      <div className="mt-4 flex flex-wrap gap-2 text-sm">
+        <button onClick={copy} className="rounded-md border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
+          {copied ? "Copied" : "Copy email"}
+        </button>
+        <a href={mailto} className="rounded-md border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
+          Open in mail app
+        </a>
+        <button onClick={downloadCsv} className="rounded-md border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
+          Download CSV
+        </button>
+        {order.status === "draft" && (
+          <button onClick={onAccept} className="ml-auto rounded-md bg-basil px-4 py-1.5 font-medium text-white hover:brightness-110">
+            Accept order
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}

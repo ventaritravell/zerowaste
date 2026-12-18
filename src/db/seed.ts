@@ -17,7 +17,7 @@ type SeedIngredient = {
 
 const CATALOG: SeedIngredient[] = [
   { name: "Tomatoes", aliases: ["tomato", "tomate", "tomates"], category: "produce", pricePerKg: 2.4, packSizeKg: 5, supplier: "produce", weeklyKg: 40, wasteWeight: 1.3 },
-  { name: "Lettuce", aliases: ["lechuga", "lettuces", "salad leaves", "salad"], category: "produce", pricePerKg: 2.0, packSizeKg: 2, supplier: "produce", weeklyKg: 15, wasteWeight: 1.6 },
+  { name: "Lettuce", aliases: ["lechuga", "lettuces", "salad leaves", "salad"], category: "produce", pricePerKg: 2.0, packSizeKg: 2, supplier: "produce", weeklyKg: 16, wasteWeight: 1.6 },
   { name: "Onions", aliases: ["onion", "cebolla", "cebollas"], category: "produce", pricePerKg: 1.2, packSizeKg: 5, supplier: "produce", weeklyKg: 25, wasteWeight: 0.5 },
   { name: "Peppers", aliases: ["pepper", "bell pepper", "pimiento", "pimientos"], category: "produce", pricePerKg: 3.1, packSizeKg: 2, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0 },
   { name: "Potatoes", aliases: ["potato", "patata", "patatas", "fries"], category: "produce", pricePerKg: 0.9, packSizeKg: 10, supplier: "produce", weeklyKg: 50, wasteWeight: 0.4 },
@@ -32,7 +32,8 @@ const CATALOG: SeedIngredient[] = [
 
 /** € waste rate per past week (week -2, week -1). */
 const PAST_RATES: Record<number, number> = { [-2]: 0.18, [-1]: 0.11 };
-const PURCHASE_FACTOR: Record<number, number> = { [-2]: 1.0, [-1]: 1.0, [0]: 0.95 };
+// deliveries come in whole supplier packs, same every week
+const PURCHASE_FACTOR: Record<number, number> = { [-2]: 1.0, [-1]: 1.0, [0]: 1.0 };
 
 /** A few logs already thrown away this week (Mon–Wed). */
 const CURRENT_WEEK_LOGS: Array<{ name: string; kg: number; day: number; hour: number }> = [
