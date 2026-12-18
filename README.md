@@ -31,8 +31,9 @@ Built for **Arbiter Hacks V1 — Theme Track: Rethinking Waste**.
 ## How the numbers work
 
 - **Waste rate** = € thrown away ÷ € bought, per calendar week (Monday 00:00, Madrid time).
-- The **current week** is measured at its pace: purchases × share of the week elapsed (at least one day). Deliveries arrive Monday but waste builds all week, so a raw rate would look great every Monday — which would be greenwashing.
-- **Certified** only while this week's rate ≤ the target (10%).
+- The **current rate** (and the badge) covers the **last 7 days**. Deliveries arrive Monday but waste builds all week, so a calendar-week rate would look perfect every Monday morning — which would be greenwashing. A rolling window always holds one weekly delivery and a full week of bin logs.
+- **Certified** only while the last-7-days rate ≤ the target (10%).
+- **One booked order per supplier per week.** Once next week's order to a supplier is accepted, regenerating won't draft another, so deliveries can't be double-counted.
 - **Food never ordered** = sum of kg cut on accepted orders.
 
 ## Run it locally
@@ -46,13 +47,13 @@ npm run db:seed              # demo restaurant "Casa Verde" with 3 weeks of data
 npm run dev                  # http://localhost:3000
 ```
 
-With no `DATABASE_URL`, data lives in an embedded Postgres (PGlite) under `.data/`. Without `GEMINI_API_KEY` everything works except camera recognition (log by hand). Without `KITCHEN_PASSCODE` the kitchen screens are open (local dev only).
+With no `DATABASE_URL`, data lives in an embedded Postgres (PGlite) under `.data/`. Without `GEMINI_API_KEY` everything works except camera recognition (log by hand). Without `KITCHEN_PASSCODE` the kitchen screens are open in local dev; in production they stay locked until it is set.
 
 ```bash
-npm test                     # 38 unit + integration tests (domain logic, routes, queries)
+npm test                     # 44 unit + integration tests (domain logic, routes, queries)
 ```
 
-Deploying: see [docs/DEPLOY.md](docs/DEPLOY.md).
+Deploying: see [docs/DEPLOY.md](docs/DEPLOY.md). The public demo restaurant is rebuilt every morning by a Vercel cron (`/api/cron/reseed`, needs `CRON_SECRET`) so its weeks stay current.
 
 ## Stack
 

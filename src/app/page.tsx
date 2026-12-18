@@ -44,7 +44,7 @@ async function DashboardContent() {
 
             <dl className="mt-6 grid grid-cols-3 divide-x divide-steel-dark border-y border-steel-dark">
               <div className="py-3 pr-4">
-                <dt className="text-xs text-ink-soft">Waste pace</dt>
+                <dt className="text-xs text-ink-soft">Last 7 days</dt>
                 <dd className={`font-display text-3xl font-bold ${current.rate !== null && current.rate <= target ? "text-basil" : "text-ink"}`}>
                   {fmtPct(current.rate)}
                 </dd>
@@ -69,7 +69,7 @@ async function DashboardContent() {
             <h2 id="weeks" className="font-display text-2xl font-bold uppercase tracking-wide">
               Waste rate by week
             </h2>
-            <p className="text-sm text-ink-soft">€ thrown away ÷ € bought. This week is measured at its current pace.</p>
+            <p className="text-sm text-ink-soft">€ thrown away ÷ € bought. This week&apos;s bar covers the last 7 days.</p>
             <div className="relative mt-6 flex h-48 items-end gap-6 border-b border-ink/30 pl-1">
               <div
                 className="absolute inset-x-0 border-t-2 border-dashed border-basil"

@@ -24,23 +24,24 @@ async function weekRate(db: Awaited<ReturnType<typeof createMemoryDb>>, offset: 
 }
 
 describe("seed", () => {
-  it("creates Casa Verde with 3 weeks of deliveries and improving waste", async () => {
+  it("creates Casa Verde with 4 weeks of deliveries and improving waste", async () => {
     const db = await createMemoryDb();
     await seed(db, NOW);
 
     expect(await db.$count(restaurants)).toBe(1);
     expect(await db.$count(ingredients)).toBe(12);
 
-    for (const offset of [-2, -1, 0]) {
+    for (const offset of [-3, -2, -1, 0]) {
       const r = await weekRate(db, offset);
       expect(r.purchased).toBeGreaterThan(0);
     }
-    const w2 = await weekRate(db, -2);
-    const w1 = await weekRate(db, -1);
-    expect(w2.wasted / w2.purchased).toBeGreaterThan(0.15);
-    expect(w2.wasted / w2.purchased).toBeLessThan(0.21);
-    expect(w1.wasted / w1.purchased).toBeGreaterThan(0.09);
-    expect(w1.wasted / w1.purchased).toBeLessThan(0.13);
+    const rates = await Promise.all([-3, -2, -1].map(async (o) => {
+      const r = await weekRate(db, o);
+      return r.wasted / r.purchased;
+    }));
+    expect(rates[0]).toBeCloseTo(0.18, 2);
+    expect(rates[1]).toBeCloseTo(0.12, 2);
+    expect(rates[2]).toBeCloseTo(0.08, 2);
   });
 
   it("delivers whole supplier packs, so orders never round above last week", async () => {

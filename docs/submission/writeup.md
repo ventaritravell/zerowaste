@@ -32,11 +32,11 @@ Restaurant owners can tell you what they spend on food. Almost none can tell you
 - **Catalog matching** handles aliases, plurals and Spanish names ("tomates", "pimientos").
 - **Motion-triggered capture** in the browser: it compares 64×48 frames for movement, waits for 2 s of stillness, then shoots.
 - **Postgres via Drizzle ORM**: Supabase in production, embedded PGlite locally so it runs with zero setup.
-- **38 automated tests** cover the money logic: week boundaries in Madrid time (including daylight-saving weeks), waste rates, the order-cut formula, pack rounding, badge state, and every write route including the passcode check.
+- **44 automated tests** cover the money logic: week boundaries in Madrid time (including daylight-saving weeks), the rolling waste rate, the order-cut formula, pack rounding, badge state, the write routes, the passcode check, and one booked order per supplier per week.
 
 ## Challenges we ran into
 
-- **Honest numbers mid-week.** Deliveries land on Monday, but waste builds up all week, so a raw rate looks excellent every Monday. That would make the badge greenwashing. We measure the current week at its pace (purchases × share of the week elapsed) and explain this on the badge page.
+- **Honest numbers mid-week.** Deliveries land on Monday, but waste builds up all week, so a raw rate looks excellent every Monday. That would make the badge greenwashing. The badge uses the last 7 days instead: one weekly delivery and a full week of bin logs, every time. The badge page explains this.
 - **When the AI is wrong or down.** A logger that stops when the API fails loses data. Low-confidence results go to the cook to confirm, and if the model is unreachable the page switches to logging by hand.
 - **Rounding.** Suppliers sell in packs. Rounding the cut quantity naively overshot by a whole pack on floating-point edge cases; we round up with a tolerance and test it.
 

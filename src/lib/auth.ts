@@ -19,10 +19,11 @@ export function readCookie(req: Request, name: string): string | null {
 
 let warned = false;
 
-/** True when the request carries the kitchen passcode cookie (or no passcode is configured — local dev). */
+/** True when the request carries the kitchen passcode cookie (or no passcode is configured in local dev; production fails closed). */
 export async function isAuthorized(req: Request): Promise<boolean> {
   const pass = process.env.KITCHEN_PASSCODE;
   if (!pass) {
+    if (process.env.NODE_ENV === "production") return false;
     if (!warned) console.warn("KITCHEN_PASSCODE is not set: kitchen screens and writes are open.");
     warned = true;
     return true;

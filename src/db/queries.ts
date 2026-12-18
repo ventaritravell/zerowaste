@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { deliveries, ingredients, orders, restaurants, wasteLogs } from "./schema";
 import type { IngredientWeek } from "@/domain/orders";
-import { paceFactor, wasteRate, weekTotals } from "@/domain/metrics";
+import { wasteRate, weekTotals } from "@/domain/metrics";
 import { shiftWeek, weekRange } from "@/domain/week";
 
 export async function getRestaurant(db: Db, slug: string) {
@@ -46,8 +46,7 @@ export async function getIngredientWindow(db: Db, restaurantId: number, start: D
 }
 
 /** Waste € not matched to an ingredient (unknown items) in the week — counted in totals. */
-async function unmatchedCost(db: Db, restaurantId: number, start: Date) {
-  const { end } = weekRange(start);
+async function unmatchedCost(db: Db, restaurantId: number, start: Date, end: Date = weekRange(start).end) {
   const [r] = await db
     .select({ cost: sql<number>`coalesce(sum(${wasteLogs.cost}),0)`, kg: sql<number>`coalesce(sum(${wasteLogs.kg}),0)` })
     .from(wasteLogs)
@@ -67,7 +66,7 @@ export type WeekSummary = {
   wastedCost: number;
   wastedKg: number;
   purchasedCost: number;
-  /** € waste rate; for the current week a pace rate (see paceFactor) */
+  /** € waste rate; for the current week, the rolling last 7 days (see rollingRate) */
   rate: number | null;
   isCurrent: boolean;
 };
@@ -78,16 +77,27 @@ export async function getWeekSummary(db: Db, restaurantId: number, start: Date, 
   const t = weekTotals(rows);
   const { end } = weekRange(start);
   const isCurrent = now >= start && now < end;
-  const factor = isCurrent ? paceFactor(start, end, now) : 1;
   const wastedCost = t.wastedCost + extra.cost;
   return {
     weekStart: start,
     wastedCost,
     wastedKg: t.wastedKg + extra.kg,
     purchasedCost: t.purchasedCost,
-    rate: wasteRate(wastedCost, t.purchasedCost * factor),
+    rate: isCurrent ? await rollingRate(db, restaurantId, now) : wasteRate(wastedCost, t.purchasedCost),
     isCurrent,
   };
+}
+
+/**
+ * € wasted ÷ € bought over the last 7 days. Used for the current week: deliveries land on
+ * Monday but waste builds all week, so a calendar-week rate would look perfect every Monday.
+ * A rolling window always holds one weekly delivery and a full week of bin logs.
+ */
+export async function rollingRate(db: Db, restaurantId: number, now: Date): Promise<number | null> {
+  const from = new Date(now.getTime() - 7 * 86_400_000);
+  const t = weekTotals(await getIngredientWindow(db, restaurantId, from, now));
+  const extra = await unmatchedCost(db, restaurantId, from, now);
+  return wasteRate(t.wastedCost + extra.cost, t.purchasedCost);
 }
 
 /** Last `weeks` weeks ending with the current one, oldest first. */
@@ -147,7 +157,6 @@ export async function getRecentLogs(db: Db, restaurantId: number, limit: number)
       source: wasteLogs.source,
       corrected: wasteLogs.corrected,
       loggedAt: wasteLogs.loggedAt,
-      thumbnail: wasteLogs.thumbnail,
     })
     .from(wasteLogs)
     .where(eq(wasteLogs.restaurantId, restaurantId))

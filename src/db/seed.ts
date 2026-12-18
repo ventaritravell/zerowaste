@@ -30,10 +30,10 @@ const CATALOG: SeedIngredient[] = [
   { name: "Cream", aliases: ["nata", "dairy cream", "milk"], category: "dairy", pricePerKg: 4.2, packSizeKg: 1, supplier: "market", weeklyKg: 6, wasteWeight: 1.0 },
 ];
 
-/** € waste rate per past week (week -2, week -1). */
-const PAST_RATES: Record<number, number> = { [-2]: 0.18, [-1]: 0.11 };
+/** € waste rate per past week: the kitchen's first week, then two weeks of improvement. */
+const PAST_RATES: Record<number, number> = { [-3]: 0.18, [-2]: 0.12, [-1]: 0.08 };
 // deliveries come in whole supplier packs, same every week
-const PURCHASE_FACTOR: Record<number, number> = { [-2]: 1.0, [-1]: 1.0, [0]: 1.0 };
+const PURCHASE_FACTOR: Record<number, number> = { [-3]: 1.0, [-2]: 1.0, [-1]: 1.0, [0]: 1.0 };
 
 /** A few logs already thrown away this week (Mon–Wed). */
 const CURRENT_WEEK_LOGS: Array<{ name: string; kg: number; day: number; hour: number }> = [
@@ -81,7 +81,7 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
     .returning();
   const byName = new Map(ing.map((i) => [i.name, i]));
 
-  for (const offset of [-2, -1, 0]) {
+  for (const offset of [-3, -2, -1, 0]) {
     const start = shiftWeek(now, offset);
     const deliveredAt = atWeekTime(start, 0, 8);
     if (deliveredAt > now) continue;

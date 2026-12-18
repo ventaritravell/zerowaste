@@ -10,19 +10,8 @@ import {
   getWeekSeries,
 } from "./queries";
 import { shiftWeek } from "@/domain/week";
-import { paceFactor } from "@/domain/metrics";
 
 const NOW = new Date("2026-12-17T12:00:00+01:00");
-
-describe("paceFactor", () => {
-  it("is the elapsed share of the week, at least one day", () => {
-    const start = new Date("2026-12-13T23:00:00Z");
-    const end = new Date("2026-12-20T23:00:00Z");
-    expect(paceFactor(start, end, new Date("2026-12-17T11:00:00Z"))).toBeCloseTo(3.5 / 7);
-    expect(paceFactor(start, end, new Date("2026-12-14T00:00:00Z"))).toBeCloseTo(1 / 7);
-    expect(paceFactor(start, end, new Date("2026-12-25T00:00:00Z"))).toBe(1);
-  });
-});
 
 describe("queries", () => {
   let db: Db;
@@ -39,13 +28,14 @@ describe("queries", () => {
     expect(rows.every((r) => r.purchasedKg > 0)).toBe(true);
   });
 
-  it("weekly series improves 18% → 11% → under 10% pace", async () => {
-    const s = await getWeekSeries(db, rid, 3, NOW);
-    expect(s).toHaveLength(3);
+  it("weekly series improves 18% → 12% → 8% → under 10% over the last 7 days", async () => {
+    const s = await getWeekSeries(db, rid, 4, NOW);
+    expect(s).toHaveLength(4);
     expect(s[0].rate!).toBeCloseTo(0.18, 2);
-    expect(s[1].rate!).toBeCloseTo(0.11, 2);
-    expect(s[2].rate!).toBeGreaterThan(0.04);
-    expect(s[2].rate!).toBeLessThan(0.1);
+    expect(s[1].rate!).toBeCloseTo(0.12, 2);
+    expect(s[2].rate!).toBeCloseTo(0.08, 2);
+    expect(s[3].rate!).toBeGreaterThan(0.04);
+    expect(s[3].rate!).toBeLessThan(0.1);
   });
 
   it("baseline is the first week's rate", async () => {

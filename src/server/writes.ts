@@ -19,6 +19,7 @@ const DeliveryBody = WasteBody.extend({ kg: z.number().positive().max(10_000), d
 export async function loginHandler(req: Request): Promise<Response> {
   const parsed = z.object({ passcode: z.string() }).safeParse(await body(req));
   const pass = process.env.KITCHEN_PASSCODE;
+  if (!pass && process.env.NODE_ENV === "production") return Response.json({ error: "passcode_not_configured" }, { status: 503 });
   if (!parsed.success) return bad();
   if (pass && parsed.data.passcode !== pass) return unauthorized();
   const res = Response.json({ ok: true });
@@ -119,8 +120,14 @@ export async function generateOrdersHandler(req: Request, { db, now }: Deps): Pr
   const sups = await db.select().from(suppliers).where(eq(suppliers.restaurantId, rest.id));
 
   await db.delete(orders).where(and(eq(orders.restaurantId, rest.id), eq(orders.status, "draft")));
+  const booked = await db
+    .select({ supplierId: orders.supplierId })
+    .from(orders)
+    .where(and(eq(orders.restaurantId, rest.id), eq(orders.status, "accepted"), eq(orders.weekStart, nextWeek)));
+  const done = new Set(booked.map((b) => b.supplierId));
   const created = [];
   for (const s of sups) {
+    if (done.has(s.id)) continue; // already booked for next week; a second order would double the delivery
     const lines = buildOrderLines(rows.filter((r) => r.supplierId === s.id));
     if (!lines.length) continue;
     const [o] = await db
@@ -143,6 +150,12 @@ export async function acceptOrderHandler(req: Request, id: number, { db }: Deps)
     .limit(1);
   if (!o) return Response.json({ error: "not_found" }, { status: 404 });
   if (o.status !== "draft") return Response.json({ error: "already_accepted" }, { status: 409 });
+  const [other] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.supplierId, o.supplierId), eq(orders.weekStart, o.weekStart), eq(orders.status, "accepted")))
+    .limit(1);
+  if (other) return Response.json({ error: "already_booked_for_week" }, { status: 409 });
   const flipped = await db
     .update(orders)
     .set({ status: "accepted" })

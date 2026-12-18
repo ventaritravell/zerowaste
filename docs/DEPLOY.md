@@ -32,6 +32,9 @@ Create an API key at https://aistudio.google.com/apikey. The free tier is enough
    | `GEMINI_API_KEY` | your key |
    | `KITCHEN_PASSCODE` | a passcode for the kitchen screens |
    | `NEXT_PUBLIC_SITE_URL` | `https://<your-project>.vercel.app` (after the first deploy) |
+   | `CRON_SECRET` | any long random string — lets Vercel's daily cron rebuild the demo data |
+
+   `vercel.json` pins functions to Frankfurt (`fra1`, next to the Supabase EU region) and runs `/api/cron/reseed` daily at 08:00 UTC, so the demo restaurant's weeks stay current during judging. Without `KITCHEN_PASSCODE` the production kitchen screens stay locked.
 
 4. Deploy. Open `/badge/casa-verde` to check the public page, then `/bin` (enter the passcode).
 5. After setting `NEXT_PUBLIC_SITE_URL`, redeploy so the QR code points at the real address.

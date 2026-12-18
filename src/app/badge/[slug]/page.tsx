@@ -27,7 +27,7 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
 
   const now = new Date();
   const [series, baselineRate, kgAvoided] = await Promise.all([
-    getWeekSeries(db, rest.id, 3, now),
+    getWeekSeries(db, rest.id, 4, now),
     getBaselineRate(db, rest.id),
     getKgAvoided(db, rest.id),
   ]);
@@ -114,10 +114,13 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-soft">
             <li>A camera over the kitchen bin logs every throw: what it was, how much, what it cost.</li>
             <li>Deliveries are logged as they arrive. The rate is food wasted ÷ food bought, by value.</li>
-            <li>This week counts at its current pace, so a quiet Monday can&apos;t earn the badge on its own.</li>
+            <li>The rate covers the last 7 days of bin logs and deliveries, so a quiet Monday morning can&apos;t earn the badge on its own.</li>
             <li>Nobody can type these numbers in. They are recalculated from the logs every time this page loads.</li>
           </ul>
           <p className="mt-4 font-mono text-xs text-ink-soft">Last checked {updated} (Madrid time)</p>
+          {slug === "casa-verde" && (
+            <p className="mt-1 font-mono text-xs text-ink-soft">Casa Verde is the demo restaurant: its data is simulated and resets every morning.</p>
+          )}
         </div>
         <figure className="text-center">
           <div className="mx-auto w-36" aria-label={`QR code linking to ${url}`} dangerouslySetInnerHTML={{ __html: qr }} />
