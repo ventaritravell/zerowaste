@@ -88,8 +88,38 @@ export const orders = pgTable("orders", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** An order line read from a message; same shape as an import line. ingredientId null = a new product. */
+export type ChatLineJson = {
+  date: string;
+  name: string;
+  kg: number;
+  unit: "kg" | "L";
+  ingredientId: number | null;
+  isNew: boolean;
+  pricePerUnit: number | null;
+  category: string;
+};
+
+/** The distributor's WhatsApp chat with the shop's number, both ways, and the orders read from it. */
+export const whatsappMessages = pgTable("whatsapp_messages", {
+  id: serial("id").primaryKey(),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  /** Meta's message id; Meta retries webhooks, so the same message can arrive twice */
+  waId: text("wa_id").notNull().unique(),
+  direction: text("direction", { enum: ["in", "out"] }).notNull().default("in"),
+  /** the other side's number, digits only */
+  phone: text("phone").notNull(),
+  supplierId: integer("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+  body: text("body").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  lines: jsonb("lines").$type<ChatLineJson[]>().notNull().default([]),
+  /** in: reading → pending (has order lines) | nothing | failed → saved | dismissed. out: sent */
+  status: text("status", { enum: ["reading", "pending", "nothing", "failed", "saved", "dismissed", "sent"] }).notNull().default("reading"),
+});
+
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Ingredient = typeof ingredients.$inferSelect;
 export type Supplier = typeof suppliers.$inferSelect;
 export type WasteLog = typeof wasteLogs.$inferSelect;
 export type Order = typeof orders.$inferSelect;
+export type WhatsappMessage = typeof whatsappMessages.$inferSelect;

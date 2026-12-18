@@ -1,10 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { deliveries, ingredients, suppliers } from "@/db/schema";
+import { deliveries, ingredients, suppliers, type Ingredient, type Supplier } from "@/db/schema";
 import { isAuthorized, unauthorized } from "@/lib/auth";
 import { matchIngredient } from "@/vision/match";
-import { VisionUnavailableError, type OrderReader, type OrderSource } from "@/vision/types";
+import { VisionUnavailableError, type OrderReader, type OrderSource, type ReadOrderLine } from "@/vision/types";
 import { currentRestaurant, restaurantIngredients } from "./restaurant";
 
 const DAY = 86_400_000;
@@ -33,6 +33,30 @@ export type ImportLine = {
   category: string;
 };
 
+/** Matches what the AI read to the shop's products; drops dates in the future or too old to matter. */
+export function toImportLines(read: ReadOrderLine[], catalog: Ingredient[], now: Date): ImportLine[] {
+  const latest = now.getTime() + DAY * 7; // a chat often announces next week's delivery
+  const oldest = now.getTime() - OLDEST_DAYS * DAY;
+  return read.flatMap((l) => {
+    const t = Date.parse(`${l.date}T12:00:00Z`);
+    if (!Number.isFinite(t) || t > latest || t < oldest) return [];
+    const match = matchIngredient(l.item, catalog, { strict: true });
+    const ing = match ? catalog.find((c) => c.id === match.id)! : null;
+    return [
+      {
+        date: l.date,
+        name: ing?.name ?? titleCase(l.item.trim()),
+        kg: Math.round(l.quantity * 100) / 100,
+        unit: (ing?.unit as "kg" | "L" | undefined) ?? l.unit,
+        ingredientId: ing?.id ?? null,
+        isNew: !ing,
+        pricePerUnit: l.price_per_unit,
+        category: l.category || "other",
+      },
+    ];
+  });
+}
+
 function sourceFrom(body: z.infer<typeof ReadBody>): OrderSource | null {
   if ("text" in body) return { text: body.text };
   const m = /^data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(body.file);
@@ -52,27 +76,7 @@ export async function readOrdersHandler(req: Request, deps: { db: Db; now: Date;
 
   try {
     const read = await deps.reader.readOrders(source, catalog.map((c) => c.name), deps.now);
-    const latest = deps.now.getTime() + DAY;
-    const oldest = deps.now.getTime() - OLDEST_DAYS * DAY;
-    const lines: ImportLine[] = read.flatMap((l) => {
-      const t = Date.parse(`${l.date}T12:00:00Z`);
-      if (!Number.isFinite(t) || t > latest || t < oldest) return [];
-      const match = matchIngredient(l.item, catalog, { strict: true });
-      const ing = match ? catalog.find((c) => c.id === match.id)! : null;
-      return [
-        {
-          date: l.date,
-          name: ing?.name ?? titleCase(l.item.trim()),
-          kg: Math.round(l.quantity * 100) / 100,
-          unit: (ing?.unit as "kg" | "L" | undefined) ?? l.unit,
-          ingredientId: ing?.id ?? null,
-          isNew: !ing,
-          pricePerUnit: l.price_per_unit,
-          category: l.category || "other",
-        },
-      ];
-    });
-    return Response.json({ lines });
+    return Response.json({ lines: toImportLines(read, catalog, deps.now) });
   } catch (e) {
     if (e instanceof VisionUnavailableError) {
       console.warn("vision unavailable (import):", e.message);
@@ -82,11 +86,7 @@ export async function readOrdersHandler(req: Request, deps: { db: Db; now: Date;
   }
 }
 
-const SaveBody = z.object({
-  supplierId: z.number().int().positive(),
-  lines: z
-    .array(
-      z.object({
+export const LineSchema = z.object({
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         name: z.string().trim().min(1).max(80),
         kg: z.number().positive().max(10_000),
@@ -94,29 +94,32 @@ const SaveBody = z.object({
         ingredientId: z.number().int().positive().nullable(),
         pricePerUnit: z.number().nonnegative().max(1000).nullable().optional(),
         category: z.string().max(40).optional(),
-      }),
-    )
-    .max(500),
+      });
+type SaveLine = z.infer<typeof LineSchema>;
+
+const SaveBody = z.object({
+  supplierId: z.number().int().positive(),
+  lines: z.array(LineSchema).max(500),
 });
 
-/** Saves the checked lines as deliveries from one distributor, adding products the kitchen didn't have yet. */
-export async function saveImportHandler(req: Request, { db }: { db: Db; now: Date }): Promise<Response> {
-  if (!(await isAuthorized(req))) return unauthorized();
-  const parsed = SaveBody.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return bad();
-  const rest = await currentRestaurant(db);
-  if (!rest) return bad();
-  const { supplierId, lines } = parsed.data;
+/** The shop's supplier with this id, or null. */
+export async function ownSupplier(db: Db, restaurantId: number, supplierId: number): Promise<Supplier | null> {
   const [sup] = await db
     .select()
     .from(suppliers)
-    .where(and(eq(suppliers.id, supplierId), eq(suppliers.restaurantId, rest.id)))
+    .where(and(eq(suppliers.id, supplierId), eq(suppliers.restaurantId, restaurantId)))
     .limit(1);
-  if (!sup) return bad();
+  return sup ?? null;
+}
 
-  const catalog = await restaurantIngredients(db, rest.id);
+/**
+ * Saves checked lines as deliveries from one distributor, adding products the shop didn't have yet.
+ * Returns null when a line names a product of another shop.
+ */
+export async function saveLines(db: Db, restaurantId: number, sup: Supplier, lines: SaveLine[]): Promise<{ saved: number; added: string[] } | null> {
+  const catalog = await restaurantIngredients(db, restaurantId);
   const owned = new Set(catalog.map((c) => c.id));
-  if (lines.some((l) => l.ingredientId !== null && !owned.has(l.ingredientId))) return bad();
+  if (lines.some((l) => l.ingredientId !== null && !owned.has(l.ingredientId))) return null;
 
   const added: string[] = [];
   const rows = [];
@@ -126,7 +129,7 @@ export async function saveImportHandler(req: Request, { db }: { db: Db; now: Dat
       const [ing] = await db
         .insert(ingredients)
         .values({
-          restaurantId: rest.id,
+          restaurantId,
           supplierId: sup.id,
           name: l.name,
           aliases: [],
@@ -141,10 +144,23 @@ export async function saveImportHandler(req: Request, { db }: { db: Db; now: Dat
       id = ing.id;
     }
     // Madrid morning delivery on the order's date
-    rows.push({ restaurantId: rest.id, ingredientId: id, kg: l.kg, deliveredAt: new Date(`${l.date}T08:00:00+01:00`), source: "import" as const });
+    rows.push({ restaurantId, ingredientId: id, kg: l.kg, deliveredAt: new Date(`${l.date}T08:00:00+01:00`), source: "import" as const });
   }
   if (rows.length) await db.insert(deliveries).values(rows);
-  return Response.json({ saved: rows.length, added }, { status: 201 });
+  return { saved: rows.length, added };
+}
+
+/** Saves the checked lines from an import. */
+export async function saveImportHandler(req: Request, { db }: { db: Db; now: Date }): Promise<Response> {
+  if (!(await isAuthorized(req))) return unauthorized();
+  const parsed = SaveBody.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return bad();
+  const rest = await currentRestaurant(db);
+  if (!rest) return bad();
+  const sup = await ownSupplier(db, rest.id, parsed.data.supplierId);
+  if (!sup) return bad();
+  const result = await saveLines(db, rest.id, sup, parsed.data.lines);
+  return result ? Response.json(result, { status: 201 }) : bad();
 }
 
 const PhoneBody = z.object({

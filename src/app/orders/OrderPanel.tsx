@@ -16,7 +16,7 @@ export type OrderView = {
 const mondayLabel = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long" });
 
-export function OrderPanel({ restaurantName, initial }: { restaurantName: string; initial: OrderView[] }) {
+export function OrderPanel({ restaurantName, initial, whatsappApi = false }: { restaurantName: string; initial: OrderView[]; whatsappApi?: boolean }) {
   const [orders, setOrders] = useState<OrderView[]>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,15 +62,39 @@ export function OrderPanel({ restaurantName, initial }: { restaurantName: string
 
       <div className="mt-8 space-y-10">
         {orders.map((o) => (
-          <OrderCard key={o.id} order={o} restaurantName={restaurantName} onAccept={() => accept(o.id)} />
+          <OrderCard key={o.id} order={o} restaurantName={restaurantName} whatsappApi={whatsappApi} onAccept={() => accept(o.id)} />
         ))}
       </div>
     </div>
   );
 }
 
-function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; restaurantName: string; onAccept: () => void }) {
+const SEND_ERRORS: Record<string, string> = {
+  outside_24h: "WhatsApp only lets the shop write first within 24 h of the distributor's last message. Ask them to send a message, then send again.",
+  not_allowed_recipient: "The test number can only write to numbers added in Meta's API Setup. Add this number there.",
+  no_number: "No number to send to yet. Save the distributor's WhatsApp number above, or have them write to the shop first.",
+  token_expired: "The WhatsApp access token has expired. Make a new one in Meta's API Setup and update WHATSAPP_TOKEN.",
+  not_configured: "The shop's WhatsApp number isn't connected yet.",
+};
+
+function OrderCard({ order, restaurantName, whatsappApi, onAccept }: { order: OrderView; restaurantName: string; whatsappApi: boolean; onAccept: () => void }) {
   const [copied, setCopied] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendNote, setSendNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function sendOnWhatsapp() {
+    setSending(true);
+    setSendNote(null);
+    const res = await fetch("/api/whatsapp/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ supplierId: order.supplier.id, text: message }),
+    }).catch(() => null);
+    setSending(false);
+    const data = (await res?.json().catch(() => ({}))) as { to?: string; error?: string };
+    if (res?.ok) return setSendNote({ ok: true, text: `Sent to +${data.to} on WhatsApp` });
+    setSendNote({ ok: false, text: SEND_ERRORS[data.error ?? ""] ?? "Couldn't send it. Try again." });
+  }
   const [phone, setPhone] = useState(order.supplier.phone ?? "");
   const [savedPhone, setSavedPhone] = useState(order.supplier.phone);
   const [phoneNote, setPhoneNote] = useState<string | null>(null);
@@ -190,13 +214,22 @@ function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; rest
       </details>
 
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
+        {whatsappApi ? (
+          <button
+            onClick={sendOnWhatsapp}
+            disabled={sending}
+            className="rounded-full bg-[#25D366] px-4 py-1.5 font-semibold text-ink hover:brightness-95 disabled:opacity-60"
+          >
+            {sending ? "Sending…" : "Send on WhatsApp"}
+          </button>
+        ) : null}
         <a
           href={whatsappLink(savedPhone, message)}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-full bg-[#25D366] px-4 py-1.5 font-semibold text-ink hover:brightness-95"
+          className={whatsappApi ? "rounded-full border border-steel-dark bg-white px-3 py-1.5 hover:border-ink" : "rounded-full bg-[#25D366] px-4 py-1.5 font-semibold text-ink hover:brightness-95"}
         >
-          Send on WhatsApp{savedPhone ? "" : " (pick chat)"}
+          {whatsappApi ? "Open in WhatsApp" : `Send on WhatsApp${savedPhone ? "" : " (pick chat)"}`}
         </a>
         <button onClick={copy} className="rounded-full border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
           {copied ? "Copied" : "Copy email"}
@@ -207,6 +240,7 @@ function OrderCard({ order, restaurantName, onAccept }: { order: OrderView; rest
         <button onClick={downloadCsv} className="rounded-full border border-steel-dark bg-white px-3 py-1.5 hover:border-ink">
           Download CSV
         </button>
+        {sendNote && <p className={`w-full text-xs ${sendNote.ok ? "text-basil" : "text-tomato"}`}>{sendNote.text}</p>}
         {order.status === "draft" && (
           <button onClick={onAccept} className="ml-auto rounded-full bg-lime px-5 py-1.5 font-semibold text-ink hover:brightness-95">
             Accept order

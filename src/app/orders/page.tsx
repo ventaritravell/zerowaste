@@ -12,6 +12,8 @@ import { KitchenNav } from "@/components/KitchenNav";
 import { PageLoading } from "@/components/PageLoading";
 import { OrderPanel, type OrderView } from "./OrderPanel";
 import { PastOrders } from "./PastOrders";
+import { WhatsappChat } from "./WhatsappChat";
+import { whatsappConfig } from "@/server/whatsapp";
 
 function Step({ n, title, lead, children }: { n: number; title: string; lead: string; children: React.ReactNode }) {
   return (
@@ -85,6 +87,7 @@ async function OrdersContent() {
         </p>
 
         <Step n={1} title="Past orders" lead="Last 4 weeks of deliveries. Add more from a WhatsApp chat with your distributor or a Makro ticket.">
+          <WhatsappChat suppliers={sups.map((s) => ({ id: s.id, name: s.name }))} />
           <PastOrders suppliers={sups.map((s) => ({ id: s.id, name: s.name }))} past={past} />
         </Step>
 
@@ -143,7 +146,7 @@ async function OrdersContent() {
         </Step>
 
         <Step n={4} title="New order" lead="One order per distributor for next Monday. Check it, then send it on WhatsApp.">
-          <OrderPanel restaurantName={rest.name} initial={initial} />
+          <OrderPanel restaurantName={rest.name} initial={initial} whatsappApi={!!(whatsappConfig().token && whatsappConfig().phoneNumberId)} />
         </Step>
       </main>
     </>
