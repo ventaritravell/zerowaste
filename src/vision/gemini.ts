@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  CONFIDENCE_THRESHOLD,
   VisionUnavailableError,
   type Detection,
   type Located,
@@ -13,9 +14,28 @@ import type { GenerateContentConfig, GenerateContentParameters, Part } from "@go
 const DetectionSchema = z.object({
   item: z.string().min(1),
   category: z.string(),
-  estimated_weight_kg: z.number().positive().max(50),
+  /** Pieces in the shot (may be a fraction: half a mango = 0.5), or how full a carton/glass is. */
+  count: z.number().positive().max(200).optional(),
+  /** One whole piece, or the full container in L. */
+  unit_weight_kg: z.number().positive().max(25).optional(),
+  estimated_weight_kg: z.number().positive().max(50).optional(),
+  hand_visible: z.boolean().optional(),
   confidence: z.number().min(0).max(1),
 });
+
+/** With no hand in the shot nothing shows the scale, so the weight is a guess: send it for checking. */
+const NO_HAND_CONFIDENCE = CONFIDENCE_THRESHOLD - 0.05;
+
+/**
+ * Weight = pieces × one piece. Models judge "3 bananas, a medium one weighs 120 g" far better
+ * than a single total, which came back as ~0.2 kg for almost everything.
+ */
+function toDetection(d: z.infer<typeof DetectionSchema>): Detection | null {
+  const kg = d.count && d.unit_weight_kg ? d.count * d.unit_weight_kg : d.estimated_weight_kg;
+  if (!kg || kg > 50) return null;
+  const confidence = d.hand_visible === false ? Math.min(d.confidence, NO_HAND_CONFIDENCE) : d.confidence;
+  return { item: d.item, category: d.category, estimated_weight_kg: Math.round(kg * 1000) / 1000, confidence };
+}
 
 /** Parses the model's JSON reply; invalid entries are dropped, invalid JSON yields []. */
 export function parseDetections(text: string | undefined): Detection[] {
@@ -30,7 +50,8 @@ export function parseDetections(text: string | undefined): Detection[] {
   if (!Array.isArray(items)) return [];
   return items.flatMap((i) => {
     const r = DetectionSchema.safeParse(i);
-    return r.success ? [r.data] : [];
+    const d = r.success ? toDetection(r.data) : null;
+    return d ? [d] : [];
   });
 }
 
@@ -44,24 +65,30 @@ const RESPONSE_SCHEMA = {
         properties: {
           item: { type: "string" },
           category: { type: "string" },
+          hand_visible: { type: "boolean" },
+          count: { type: "number" },
+          unit_weight_kg: { type: "number" },
           estimated_weight_kg: { type: "number" },
           confidence: { type: "number" },
         },
-        required: ["item", "category", "estimated_weight_kg", "confidence"],
+        required: ["item", "category", "hand_visible", "count", "unit_weight_kg", "estimated_weight_kg", "confidence"],
       },
     },
   },
   required: ["items"],
 };
 
-function prompt(catalog: string[]) {
+export function detectPrompt(catalog: string[]) {
   return [
-    "You are the waste-logging camera of a restaurant kitchen. The photo shows food that is being thrown into the kitchen bin.",
-    `The restaurant's ingredient catalog is: ${catalog.join(", ")}.`,
+    "You are the waste-logging camera of a smoothie bar. The photo shows food or drink that is being thrown into the bin, usually held in someone's hand.",
+    `The shop's ingredient catalog is: ${catalog.join(", ")}.`,
     "List each distinct food item being discarded. Use a catalog name only when the item really is that ingredient; otherwise give its own short plain name (never a catalog item that merely looks similar).",
-    "Estimate the weight in kilograms from visible size (a medium tomato ≈ 0.12 kg, a lettuce head ≈ 0.5 kg, a baguette ≈ 0.25 kg).",
-    "confidence is 0–1: how sure you are about the item AND the weight.",
-    "Ignore hands, the bin, bags, packaging and non-food. If no food is visible, return an empty items array.",
+    "Weigh it with the hand as a ruler: an adult palm is about 8.5 cm wide and a hand is about 18 cm from wrist to fingertip. Compare the food's size to the hand before you estimate.",
+    "count: how many pieces (fractions allowed: half a mango = 0.5, a handful of 12 strawberries = 12). unit_weight_kg: what ONE such piece weighs at the size you see (a banana ≈ 0.12, a strawberry ≈ 0.015, a blueberry ≈ 0.002, a mango ≈ 0.3, a pineapple ≈ 1.2, an orange ≈ 0.2, an apple ≈ 0.18, an avocado ≈ 0.2, a handful of spinach ≈ 0.03). Scale it up or down if the piece is bigger or smaller than usual next to the hand.",
+    "Milk, plant milk, yogurt or juice: unit_weight_kg is the full container in litres or kg (a carton is usually 1 L, a yogurt tub 0.5 kg, a glass 0.25 L) and count is how full it is (a third full = 0.33).",
+    "estimated_weight_kg is count × unit_weight_kg. hand_visible says whether a hand is in the photo to size things against.",
+    "confidence is 0–1: how sure you are about the item AND the amount.",
+    "Ignore the bin, bags and non-food, and never list the hand itself. If no food is visible, return an empty items array.",
   ].join("\n");
 }
 
@@ -104,7 +131,7 @@ export class GeminiVision implements VisionProvider, OrderReader {
   ) {}
 
   async detect(jpegBase64: string, catalog: string[]): Promise<Detection[]> {
-    return parseDetections(await this.ask([jpegPart(jpegBase64)], prompt(catalog), RESPONSE_SCHEMA));
+    return parseDetections(await this.ask([jpegPart(jpegBase64)], detectPrompt(catalog), RESPONSE_SCHEMA));
   }
 
   async readOrders(source: OrderSource, catalog: string[], today: Date): Promise<ReadOrderLine[]> {
@@ -172,8 +199,8 @@ const LOCATE_SCHEMA = {
 
 function locatePrompt(catalog: string[]) {
   return [
-    "This is a live frame from a camera over a restaurant kitchen bin.",
-    `The restaurant's ingredient catalog is: ${catalog.join(", ")}.`,
+    "This is a live frame from a camera over the bin of a smoothie bar (fruit, greens, milks, yogurt).",
+    `The shop's ingredient catalog is: ${catalog.join(", ")}.`,
     "Find every distinct piece of food and name what it really is.",
     "Use a catalog name only when the food really is that ingredient; otherwise give its own short plain name (a banana is \"banana\", never a catalog item that merely looks similar).",
     "box_2d is [ymin, xmin, ymax, xmax] scaled 0–1000. confidence is 0–1.",
@@ -232,9 +259,9 @@ const ORDER_SCHEMA = {
 
 function readOrdersPrompt(catalog: string[], today: Date) {
   return [
-    "These are a restaurant's past orders from its distributor: a WhatsApp chat export, or a photo or PDF of a Makro ticket or a supplier invoice.",
-    `Today is ${today.toISOString().slice(0, 10)}. The restaurant's products are: ${catalog.join(", ")}.`,
-    "List every product the restaurant ordered or received, one line per product per order.",
+    "These are a smoothie bar's past orders from its distributor: a WhatsApp chat export, or a photo or PDF of a Makro ticket or a supplier invoice.",
+    `Today is ${today.toISOString().slice(0, 10)}. The shop's products are: ${catalog.join(", ")}.`,
+    "List every product the shop ordered or received, one line per product per order.",
     "date: the order or delivery date as YYYY-MM-DD. Chat dates like 04/12/2026 are day/month/year. A ticket has one date for all its lines.",
     "item: the product's name from the list above when it really is that product; otherwise a short plain name (\"oat milk\", not \"milk\").",
     "quantity and unit: convert to kg, or L for liquids. Turn boxes, crates, packs, bunches or pieces into kg using typical weights (a box of bananas ≈ 18 kg, a dozen eggs ≈ 0.7 kg, a brick of milk = 1 L).",

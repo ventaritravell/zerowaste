@@ -64,7 +64,7 @@ describe("sending the order", () => {
   ];
 
   it("writes a short WhatsApp message a distributor can read at a glance", () => {
-    const m = orderMessage("Huerta Fresca", "Casa Verde", "Monday 21 December", lines);
+    const m = orderMessage("Huerta Fresca", "Verde Smoothie Bar", "Monday 21 December", lines);
     expect(m).toContain("Hola Huerta Fresca");
     expect(m).toContain("• Milk: 24 L");
     expect(m).toContain("• Bananas: 12 kg");

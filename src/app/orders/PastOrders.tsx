@@ -158,7 +158,7 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={5}
-                placeholder="07/12/2026, 09:03 - Casa Verde: Lunes: 3 cajas plátanos, 12 L leche…"
+                placeholder="07/12/2026, 09:03 - Verde Smoothie Bar: Lunes: 3 cajas plátanos, 18 L leche de avena…"
                 className="w-full rounded-2xl border border-steel-dark bg-white p-3 font-mono text-xs"
               />
             </div>

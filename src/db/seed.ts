@@ -21,24 +21,23 @@ type SeedIngredient = {
 };
 
 const CATALOG: SeedIngredient[] = [
-  { name: "Tomatoes", aliases: ["tomato", "tomate", "tomates"], category: "produce", pricePerKg: 2.4, packSizeKg: 5, supplier: "produce", weeklyKg: 40, wasteWeight: 1.3 },
-  { name: "Lettuce", aliases: ["lechuga", "lettuces", "salad leaves", "salad"], category: "produce", pricePerKg: 2.0, packSizeKg: 2, supplier: "produce", weeklyKg: 16, wasteWeight: 1.6 },
-  { name: "Onions", aliases: ["onion", "cebolla", "cebollas"], category: "produce", pricePerKg: 1.2, packSizeKg: 5, supplier: "produce", weeklyKg: 25, wasteWeight: 0.5 },
-  { name: "Peppers", aliases: ["pepper", "bell pepper", "pimiento", "pimientos"], category: "produce", pricePerKg: 3.1, packSizeKg: 2, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0 },
-  { name: "Potatoes", aliases: ["potato", "patata", "patatas", "fries"], category: "produce", pricePerKg: 0.9, packSizeKg: 10, supplier: "produce", weeklyKg: 50, wasteWeight: 0.4 },
-  { name: "Lemons", aliases: ["lemon", "limon", "limones", "citrus"], category: "produce", pricePerKg: 2.2, packSizeKg: 2, supplier: "produce", weeklyKg: 8, wasteWeight: 0.8 },
-  { name: "Bread", aliases: ["baguette", "pan", "bread roll", "loaf"], category: "bakery", pricePerKg: 3.0, packSizeKg: 1, supplier: "market", weeklyKg: 20, wasteWeight: 1.5 },
-  { name: "Rice", aliases: ["arroz", "cooked rice", "paella rice"], category: "dry goods", pricePerKg: 1.8, packSizeKg: 5, supplier: "market", weeklyKg: 20, wasteWeight: 0.3 },
-  { name: "Chicken", aliases: ["pollo", "chicken breast", "poultry"], category: "meat", pricePerKg: 6.5, packSizeKg: 2, supplier: "market", weeklyKg: 18, wasteWeight: 0.8 },
-  { name: "Hake", aliases: ["merluza", "fish", "white fish"], category: "fish", pricePerKg: 12.0, packSizeKg: 1, supplier: "market", weeklyKg: 8, wasteWeight: 0.9 },
-  { name: "Mussels", aliases: ["mussel", "mejillones", "shellfish"], category: "seafood", pricePerKg: 4.5, packSizeKg: 2, supplier: "market", weeklyKg: 10, wasteWeight: 1.2 },
-  { name: "Cream", aliases: ["nata", "dairy cream", "single cream"], category: "dairy", pricePerKg: 4.2, packSizeKg: 1, supplier: "market", weeklyKg: 6, wasteWeight: 1.0 },
-  // The monthly-prediction story: bananas keep ending up in the bin, milk keeps running out.
-  { name: "Bananas", aliases: ["banana", "platano", "platanos", "plátano", "plátanos"], category: "produce", pricePerKg: 1.6, packSizeKg: 3, supplier: "produce", weeklyKg: 15, wasteWeight: 3.0 },
+  // The monthly-prediction story: bananas keep ending up in the bin, oat milk keeps running out.
+  { name: "Bananas", aliases: ["banana", "platano", "platanos", "plátano", "plátanos"], category: "fruit", pricePerKg: 1.6, packSizeKg: 3, supplier: "produce", weeklyKg: 15, wasteWeight: 4.0 },
+  { name: "Strawberries", aliases: ["strawberry", "fresa", "fresas", "fresón", "fresones"], category: "fruit", pricePerKg: 5.5, packSizeKg: 2, supplier: "produce", weeklyKg: 10, wasteWeight: 1.8 },
+  { name: "Mango", aliases: ["mangos", "mangoes", "mango slices"], category: "fruit", pricePerKg: 3.8, packSizeKg: 4, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0 },
+  { name: "Pineapple", aliases: ["pineapples", "piña", "pina", "ananas"], category: "fruit", pricePerKg: 1.9, packSizeKg: 6, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0 },
+  { name: "Blueberries", aliases: ["blueberry", "arándanos", "arandanos", "berries"], category: "fruit", pricePerKg: 12.0, packSizeKg: 1, supplier: "produce", weeklyKg: 3, wasteWeight: 0.8 },
+  { name: "Oranges", aliases: ["orange", "naranja", "naranjas", "orange peel"], category: "fruit", pricePerKg: 1.3, packSizeKg: 10, supplier: "produce", weeklyKg: 30, wasteWeight: 0.6 },
+  { name: "Apples", aliases: ["apple", "manzana", "manzanas"], category: "fruit", pricePerKg: 1.8, packSizeKg: 5, supplier: "produce", weeklyKg: 10, wasteWeight: 0.5 },
+  { name: "Avocado", aliases: ["avocados", "aguacate", "aguacates"], category: "fruit", pricePerKg: 5.0, packSizeKg: 2, supplier: "produce", weeklyKg: 6, wasteWeight: 1.4 },
+  { name: "Spinach", aliases: ["espinacas", "espinaca", "baby spinach", "greens", "leaves"], category: "greens", pricePerKg: 4.0, packSizeKg: 1, supplier: "produce", weeklyKg: 4, wasteWeight: 1.6 },
+  { name: "Whole milk", aliases: ["milk", "leche", "leche entera", "cow milk"], category: "milk", pricePerKg: 1.0, packSizeKg: 6, supplier: "market", weeklyKg: 12, wasteWeight: 0.3, unit: "L" },
   {
-    name: "Milk", aliases: ["leche", "whole milk", "leche entera"], category: "dairy", pricePerKg: 1.0, packSizeKg: 6, supplier: "market", weeklyKg: 12,
+    name: "Oat milk", aliases: ["oat drink", "leche de avena", "bebida de avena", "avena"], category: "milk", pricePerKg: 1.8, packSizeKg: 6, supplier: "market", weeklyKg: 12,
     wasteWeight: 0.1, unit: "L", weekly: { [-3]: 12, [-2]: 12, [-1]: 18, [0]: 18 }, topUp: { kg: 6, weeks: [-3, -2, -1] },
   },
+  { name: "Almond milk", aliases: ["almond drink", "leche de almendras", "bebida de almendras"], category: "milk", pricePerKg: 2.2, packSizeKg: 6, supplier: "market", weeklyKg: 6, wasteWeight: 0.5, unit: "L" },
+  { name: "Greek yogurt", aliases: ["yogurt", "yoghurt", "yogur", "yogur griego"], category: "dairy", pricePerKg: 4.5, packSizeKg: 2, supplier: "market", weeklyKg: 8, wasteWeight: 0.7 },
 ];
 
 /** € waste rate per past week: the kitchen's first week, then two weeks of improvement. */
@@ -46,19 +45,21 @@ const PAST_RATES: Record<number, number> = { [-3]: 0.18, [-2]: 0.12, [-1]: 0.08 
 // deliveries come in whole supplier packs, same every week
 const PURCHASE_FACTOR: Record<number, number> = { [-3]: 1.0, [-2]: 1.0, [-1]: 1.0, [0]: 1.0 };
 
-/** A few logs already thrown away this week (Mon–Wed). */
+/** A few throws already this week (Mon–Thu): a smoothie bar bins handfuls, not crates. */
 const CURRENT_WEEK_LOGS: Array<{ name: string; kg: number; day: number; hour: number }> = [
-  { name: "Lettuce", kg: 0.6, day: 0, hour: 22 },
-  { name: "Bread", kg: 0.8, day: 1, hour: 16 },
-  { name: "Tomatoes", kg: 1.1, day: 1, hour: 22 },
-  { name: "Mussels", kg: 0.4, day: 2, hour: 23 },
-  { name: "Chicken", kg: 0.8, day: 2, hour: 16 },
-  { name: "Hake", kg: 0.4, day: 0, hour: 23 },
-  { name: "Peppers", kg: 0.6, day: 1, hour: 23 },
-  { name: "Lettuce", kg: 0.5, day: 2, hour: 22 },
-  { name: "Bananas", kg: 1.2, day: 1, hour: 17 },
-  { name: "Bananas", kg: 0.9, day: 3, hour: 16 },
+  { name: "Bananas", kg: 0.36, day: 0, hour: 18 },
+  { name: "Strawberries", kg: 0.25, day: 0, hour: 19 },
+  { name: "Spinach", kg: 0.12, day: 1, hour: 11 },
+  { name: "Avocado", kg: 0.4, day: 1, hour: 17 },
+  { name: "Whole milk", kg: 0.5, day: 1, hour: 19 },
+  { name: "Bananas", kg: 0.6, day: 1, hour: 18 },
+  { name: "Mango", kg: 0.3, day: 2, hour: 16 },
+  { name: "Greek yogurt", kg: 0.2, day: 2, hour: 19 },
+  { name: "Bananas", kg: 0.48, day: 3, hour: 17 },
+  { name: "Strawberries", kg: 0.18, day: 3, hour: 18 },
 ];
+
+export const DEMO_SLUG = "verde-smoothies";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -67,7 +68,7 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
 
   const [rest] = await db
     .insert(restaurants)
-    .values({ slug: "casa-verde", name: "Casa Verde", city: "Valencia", targetWasteRate: 0.1 })
+    .values({ slug: DEMO_SLUG, name: "Verde Smoothie Bar", city: "Valencia", targetWasteRate: 0.1 })
     .returning();
 
   const [produce, market] = await db
@@ -75,7 +76,7 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
     .values([
       // no WhatsApp numbers in the demo: the kitchen adds its distributor's real one on the orders page
       { restaurantId: rest.id, name: "Huerta Fresca", email: "pedidos@huertafresca.example" },
-      { restaurantId: rest.id, name: "Mercat Central Wholesale", email: "orders@mercatcentral.example" },
+      { restaurantId: rest.id, name: "Mercat Central Wholesale", email: "orders@mercatcentral.example" }, // milks & yogurt, like Makro
     ])
     .returning();
 

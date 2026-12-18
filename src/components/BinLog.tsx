@@ -1,9 +1,10 @@
-import { fmtEur, fmtKg } from "@/domain/format";
+import { fmtAmount, fmtEur } from "@/domain/format";
 
 export type LogEntry = {
   id: number;
   label: string;
   kg: number;
+  unit?: string;
   cost: number;
   confidence: number | null;
   source: "vision" | "manual";
@@ -36,7 +37,7 @@ export function BinLog({ entries, title = "Bin log" }: { entries: LogEntry[]; ti
               </span>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate font-semibold">
-                  {e.label} <span className="font-normal text-ink-soft">· {fmtKg(e.kg)}</span>
+                  {e.label} <span className="font-normal text-ink-soft">· {fmtAmount(e.kg, e.unit)}</span>
                 </span>
                 <span className="text-xs text-ink-soft">
                   {time(e.loggedAt)} · {sourceLabel(e)}

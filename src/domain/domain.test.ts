@@ -3,7 +3,7 @@ import { weekRange, weekStart } from "./week";
 import { buildOrderLines, orderCsv, orderEmail, type IngredientWeek } from "./orders";
 import { wasteRate, weekTotals } from "./metrics";
 import { badgeState } from "./badge";
-import { fmtEur, fmtKg, fmtPct } from "./format";
+import { fmtAmount, fmtEur, fmtKg, fmtPct, parseAmount } from "./format";
 
 const row = (p: Partial<IngredientWeek>): IngredientWeek => ({
   ingredientId: 1,
@@ -68,8 +68,8 @@ describe("orders", () => {
     const csv = orderCsv(lines).trim().split("\n");
     expect(csv[0]).toBe("ingredient,last_week_kg,waste_rate,next_week_kg");
     expect(csv).toHaveLength(2);
-    const mail = orderEmail("Huerta Fresca", "Casa Verde", new Date("2026-12-20T23:00:00Z"), lines);
-    expect(mail.subject).toContain("Casa Verde");
+    const mail = orderEmail("Huerta Fresca", "Verde Smoothie Bar", new Date("2026-12-20T23:00:00Z"), lines);
+    expect(mail.subject).toContain("Verde Smoothie Bar");
     expect(mail.body).toContain("Tomatoes");
     expect(mail.body).toContain("8");
   });
@@ -98,5 +98,28 @@ describe("format", () => {
     expect(fmtPct(0.123)).toBe("12.3%");
     expect(fmtKg(1.25)).toBe("1.3 kg");
     expect(fmtEur(3)).toMatch(/3[.,]00/);
+  });
+});
+
+describe("amounts people can read", () => {
+  it("shows grams under a kilo and litres for liquids", () => {
+    expect(fmtAmount(0.36)).toBe("360 g");
+    expect(fmtAmount(0.045)).toBe("45 g");
+    expect(fmtAmount(0.002)).toBe("2 g");
+    expect(fmtAmount(1.25)).toBe("1.3 kg");
+    expect(fmtAmount(0.33, "L")).toBe("0.33 L");
+    expect(fmtAmount(2, "L")).toBe("2.0 L");
+    expect(fmtAmount(0)).toBe("0 g");
+  });
+
+  it("reads what a cook types into the weight box as kg", () => {
+    expect(parseAmount("350 g")).toBeCloseTo(0.35);
+    expect(parseAmount("350g")).toBeCloseTo(0.35);
+    expect(parseAmount("0,4")).toBeCloseTo(0.4);
+    expect(parseAmount("1.2 kg")).toBeCloseTo(1.2);
+    expect(parseAmount("330 ml")).toBeCloseTo(0.33);
+    expect(parseAmount("0.5 L")).toBeCloseTo(0.5);
+    expect(parseAmount("lots")).toBeNaN();
+    expect(parseAmount("")).toBeNaN();
   });
 });

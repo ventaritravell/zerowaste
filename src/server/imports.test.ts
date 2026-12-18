@@ -24,7 +24,7 @@ const reader = (lines: ReadOrderLine[], seen: OrderSource[] = []): OrderReader =
   },
 });
 
-const CHAT = `04/12/2026, 09:12 - Casa Verde: Buenos días! Para el lunes: 3 cajas de plátanos y 12 L de leche
+const CHAT = `04/12/2026, 09:12 - Verde Smoothie Bar: Buenos días! Para el lunes: 3 cajas de plátanos y 12 L de leche
 04/12/2026, 09:30 - Huerta Fresca: Perfecto 👍`;
 
 describe("parseOrderLines", () => {
@@ -81,7 +81,7 @@ describe("importing past orders", () => {
       reader: reader(
         [
           { date: "2026-12-07", item: "plátanos", quantity: 15, unit: "kg", price_per_unit: null, category: "produce" },
-          { date: "2026-12-07", item: "oat milk", quantity: 6, unit: "L", price_per_unit: 1.9, category: "dairy" },
+          { date: "2026-12-07", item: "coconut water", quantity: 6, unit: "L", price_per_unit: 1.9, category: "dairy" },
           { date: "2027-02-01", item: "future", quantity: 1, unit: "kg", price_per_unit: null, category: "x" },
         ],
         seen,
@@ -91,7 +91,7 @@ describe("importing past orders", () => {
     const { lines } = await res.json();
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatchObject({ name: "Bananas", kg: 15, unit: "kg", isNew: false });
-    expect(lines[1]).toMatchObject({ name: "Oat milk", kg: 6, unit: "L", isNew: true, ingredientId: null });
+    expect(lines[1]).toMatchObject({ name: "Coconut water", kg: 6, unit: "L", isNew: true, ingredientId: null });
     expect(seen[0]).toEqual({ text: CHAT });
     expect(await db.$count(deliveries)).toBe(before);
   });
@@ -118,14 +118,14 @@ describe("importing past orders", () => {
         supplierId: produceId,
         lines: [
           { date: "2026-12-07", name: "Bananas", kg: 15, unit: "kg", ingredientId: null, pricePerUnit: null, category: "produce" },
-          { date: "2026-12-07", name: "Oat milk", kg: 6, unit: "L", ingredientId: null, pricePerUnit: 1.9, category: "dairy" },
+          { date: "2026-12-07", name: "Coconut water", kg: 6, unit: "L", ingredientId: null, pricePerUnit: 1.9, category: "dairy" },
         ],
       }),
       { db, now: NOW },
     );
     expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ saved: 2, added: ["Oat milk"] });
-    const [oat] = await db.select().from(ingredients).where(eq(ingredients.name, "Oat milk"));
+    expect(await res.json()).toEqual({ saved: 2, added: ["Coconut water"] });
+    const [oat] = await db.select().from(ingredients).where(eq(ingredients.name, "Coconut water"));
     expect(oat).toMatchObject({ unit: "L", pricePerKg: 1.9, supplierId: produceId });
     const imported = await db.select().from(deliveries).where(eq(deliveries.ingredientId, oat.id));
     expect(imported).toEqual([expect.objectContaining({ kg: 6, source: "import" })]);

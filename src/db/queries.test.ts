@@ -19,12 +19,12 @@ describe("queries", () => {
   beforeAll(async () => {
     db = await createMemoryDb();
     await seed(db, NOW);
-    rid = (await getRestaurant(db, "casa-verde"))!.id;
+    rid = (await getRestaurant(db, "verde-smoothies"))!.id;
   });
 
   it("returns one row per ingredient for the current week", async () => {
     const rows = await getIngredientWeeks(db, rid, shiftWeek(NOW, 0));
-    expect(rows).toHaveLength(14);
+    expect(rows).toHaveLength(13);
     expect(rows.every((r) => r.purchasedKg > 0)).toBe(true);
   });
 

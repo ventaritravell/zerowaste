@@ -3,8 +3,8 @@ import { createMemoryDb, type Db } from "@/db/client";
 import { seed } from "@/db/seed";
 import { wasteLogs } from "@/db/schema";
 import { matchIngredient } from "./match";
-import { VisionUnavailableError, type Detection, type VisionProvider } from "./types";
-import { DEFAULT_GEMINI_MODELS, GeminiVision, geminiModelsFrom, parseDetections } from "./gemini";
+import { CONFIDENCE_THRESHOLD, VisionUnavailableError, type Detection, type VisionProvider } from "./types";
+import { DEFAULT_GEMINI_MODELS, GeminiVision, detectPrompt, geminiModelsFrom, parseDetections } from "./gemini";
 import { detectHandler } from "@/server/detect";
 
 const catalog = [
@@ -96,17 +96,17 @@ describe("detectHandler", () => {
     await seed(db, new Date("2026-12-17T12:00:00+01:00"));
   });
 
-  it("logs a confident tomato with cost", async () => {
+  it("logs a confident strawberry with cost", async () => {
     const before = await db.$count(wasteLogs);
     const res = await detectHandler(req({ image: IMG, thumbnail: "t" }), {
       db,
-      provider: fake(async () => [{ item: "tomato", category: "produce", estimated_weight_kg: 0.5, confidence: 0.92 }]),
+      provider: fake(async () => [{ item: "strawberry", category: "produce", estimated_weight_kg: 0.5, confidence: 0.92 }]),
     });
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.items).toHaveLength(1);
     expect(json.items[0].needsReview).toBe(false);
-    expect(json.items[0].cost).toBeCloseTo(0.5 * 2.4);
+    expect(json.items[0].cost).toBeCloseTo(0.5 * 5.5);
     expect(await db.$count(wasteLogs)).toBe(before + 1);
   });
 
@@ -114,8 +114,8 @@ describe("detectHandler", () => {
     const res = await detectHandler(req({ image: IMG }), {
       db,
       provider: fake(async () => [
-        { item: "tomato", category: "produce", estimated_weight_kg: 0.2, confidence: 0.5 },
-        { item: "pineapple top", category: "produce", estimated_weight_kg: 0.1, confidence: 0.95 },
+        { item: "strawberry", category: "produce", estimated_weight_kg: 0.2, confidence: 0.5 },
+        { item: "coffee grounds", category: "produce", estimated_weight_kg: 0.1, confidence: 0.95 },
       ]),
     });
     const json = await res.json();
@@ -144,5 +144,33 @@ describe("detectHandler", () => {
   it("returns 400 without an image", async () => {
     const res = await detectHandler(req({}), { db, provider: fake(async () => []) });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("weight from pieces, with the hand as a ruler", () => {
+  const one = (o: Record<string, unknown>) => parseDetections(JSON.stringify({ items: [{ item: "Bananas", category: "fruit", confidence: 0.9, hand_visible: true, ...o }] }))[0];
+
+  it("multiplies the count by one piece's weight instead of trusting one flat guess", () => {
+    expect(one({ count: 3, unit_weight_kg: 0.12, estimated_weight_kg: 0.2 }).estimated_weight_kg).toBeCloseTo(0.36);
+    expect(one({ count: 0.5, unit_weight_kg: 0.3 }).estimated_weight_kg).toBeCloseTo(0.15);
+  });
+
+  it("reads a part-full carton as its fill times its size", () => {
+    expect(one({ item: "Oat milk", count: 0.33, unit_weight_kg: 1 }).estimated_weight_kg).toBeCloseTo(0.33);
+  });
+
+  it("falls back to the total when pieces are missing", () => {
+    expect(one({ estimated_weight_kg: 0.8 }).estimated_weight_kg).toBeCloseTo(0.8);
+    expect(one({})).toBeUndefined();
+  });
+
+  it("marks a photo with no hand for checking, since nothing showed the scale", () => {
+    expect(one({ count: 2, unit_weight_kg: 0.12, hand_visible: false }).confidence).toBeLessThan(CONFIDENCE_THRESHOLD);
+    expect(one({ count: 2, unit_weight_kg: 0.12 }).confidence).toBe(0.9);
+  });
+
+  it("asks the model to size food against the hand", () => {
+    expect(detectPrompt(["Bananas"])).toMatch(/hand/i);
+    expect(detectPrompt(["Bananas"])).toMatch(/8\.5 cm/);
   });
 });

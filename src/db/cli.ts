@@ -17,7 +17,7 @@ async function main() {
     }
   } else if (cmd === "seed") {
     await seed(db);
-    console.log("Seeded Casa Verde demo data.");
+    console.log("Seeded Verde Smoothie Bar demo data.");
   } else {
     console.error("usage: cli.ts migrate|seed");
     process.exit(1);

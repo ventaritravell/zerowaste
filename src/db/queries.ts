@@ -154,6 +154,7 @@ export async function getRecentLogs(db: Db, restaurantId: number, limit: number)
       id: wasteLogs.id,
       label: wasteLogs.label,
       kg: wasteLogs.kg,
+      unit: sql<string>`coalesce(${ingredients.unit}, 'kg')`,
       cost: wasteLogs.cost,
       confidence: wasteLogs.confidence,
       source: wasteLogs.source,
@@ -161,6 +162,7 @@ export async function getRecentLogs(db: Db, restaurantId: number, limit: number)
       loggedAt: wasteLogs.loggedAt,
     })
     .from(wasteLogs)
+    .leftJoin(ingredients, eq(ingredients.id, wasteLogs.ingredientId))
     .where(eq(wasteLogs.restaurantId, restaurantId))
     .orderBy(desc(wasteLogs.loggedAt), desc(wasteLogs.id))
     .limit(limit);

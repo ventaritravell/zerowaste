@@ -118,8 +118,8 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
             <li>Nobody can type these numbers in. They are recalculated from the logs every time this page loads.</li>
           </ul>
           <p className="mt-4 font-mono text-xs text-ink-soft">Last checked {updated} (Madrid time)</p>
-          {slug === "casa-verde" && (
-            <p className="mt-1 font-mono text-xs text-ink-soft">Casa Verde is the demo restaurant: its data is simulated and resets every morning.</p>
+          {slug === "verde-smoothies" && (
+            <p className="mt-1 font-mono text-xs text-ink-soft">Verde Smoothie Bar is the demo shop: its data is simulated and resets every morning.</p>
           )}
         </div>
         <figure className="text-center">

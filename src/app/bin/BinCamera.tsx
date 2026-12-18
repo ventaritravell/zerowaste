@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { fmtEur, fmtKg } from "@/domain/format";
+import { fmtAmount, fmtEur, parseAmount } from "@/domain/format";
 import { LiveOverlay, type Flash } from "./LiveOverlay";
 
-type CatalogItem = { id: number; name: string; pricePerKg: number };
+type CatalogItem = { id: number; name: string; pricePerKg: number; unit?: string };
+const unitOf = (catalog: CatalogItem[], id: number | null | "") => catalog.find((c) => c.id === id)?.unit ?? "kg";
 type Item = {
   logId: number;
   label: string;
@@ -103,7 +104,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
         }
         const now = Date.now();
         setFlash({
-          text: `${found.map((f) => `${f.label} ${fmtKg(f.kg)}`).join(" + ")} · −${fmtEur(found.reduce((s, f) => s + f.cost, 0))}`,
+          text: `${found.map((f) => `${f.label} ${fmtAmount(f.kg, unitOf(catalog, f.ingredientId))}`).join(" + ")} · −${fmtEur(found.reduce((s, f) => s + f.cost, 0))}`,
           at: now,
         });
         setItems((prev) => [...found.map((f) => ({ ...f, source: "camera" as const, thumb, at: now })), ...prev]);
@@ -115,7 +116,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
         setBusy(false);
       }
     },
-    [router],
+    [router, catalog],
   );
 
   const capture = useCallback(() => {
@@ -254,7 +255,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
                     {/* eslint-disable-next-line @next/next/no-img-element -- local data: URL thumbnail, nothing to optimize */}
                     {it.thumb && <img src={it.thumb} alt="" className="h-10 w-14 rounded object-cover" />}
                     <span className="flex-1 leading-5">
-                      {it.label} <span className="text-ink-soft">· {fmtKg(it.kg)}</span>
+                      {it.label} <span className="text-ink-soft">· {fmtAmount(it.kg, unitOf(catalog, it.ingredientId))}</span>
                       <br />
                       <span className="text-[10px] uppercase tracking-wider text-ink-soft">
                         {it.source === "hand" ? "by hand" : `camera ${Math.round((it.confidence ?? 0) * 100)}%`}
@@ -290,13 +291,13 @@ function ConfirmCard({
   onRemoved: (logId: number, cost: number) => void;
 }) {
   const [ingredientId, setIngredientId] = useState<number | "">(item.ingredientId ?? "");
-  const [kg, setKg] = useState(String(item.kg));
+  const [kg, setKg] = useState(item.kg < 1 && unitOf(catalog, item.ingredientId) === "kg" ? `${Math.round(item.kg * 1000)} g` : String(item.kg));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
-    const kgNum = Number(kg);
-    if (!ingredientId || !(kgNum > 0)) return setError("Pick the ingredient and a weight above 0.");
+    const kgNum = parseAmount(kg);
+    if (!ingredientId || !(kgNum > 0)) return setError("Pick the ingredient and an amount, like 350 g or 0.4 kg.");
     setSaving(true);
     const res = await fetch(`/api/waste/${item.logId}`, {
       method: "PATCH",
@@ -336,13 +337,11 @@ function ConfirmCard({
           ))}
         </select>
         <input
-          aria-label="Weight in kg"
+          aria-label="Amount (g, kg or L)"
           value={kg}
           onChange={(e) => setKg(e.target.value)}
-          inputMode="decimal"
-          className="w-16 rounded-full border border-steel-dark bg-white px-3 py-1"
+          className="w-24 rounded-full border border-steel-dark bg-white px-3 py-1"
         />
-        <span className="self-center text-ink-soft">kg</span>
       </div>
       {error && <p className="mt-1 text-tomato">{error}</p>}
       <div className="mt-2 flex gap-2">
@@ -378,8 +377,8 @@ function ManualLog({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const kgNum = Number(kg);
-    if (!ingredientId || !(kgNum > 0)) return setError("Pick the ingredient and a weight above 0.");
+    const kgNum = parseAmount(kg);
+    if (!ingredientId || !(kgNum > 0)) return setError("Pick the ingredient and an amount, like 350 g or 0.4 kg.");
     setSaving(true);
     const res = await fetch("/api/waste", {
       method: "POST",
@@ -417,11 +416,11 @@ function ManualLog({
           ))}
         </select>
         <input
-          aria-label="Weight in kg"
-          placeholder="kg"
+          aria-label="Amount (g, kg or L)"
+          placeholder={unitOf(catalog, ingredientId) === "L" ? "0.3 L" : "350 g"}
           value={kg}
           onChange={(e) => setKg(e.target.value)}
-          inputMode="decimal"
+          inputMode="text"
           className="w-24 rounded-full border border-steel-dark bg-row px-4 py-2"
         />
         <button disabled={saving} className="rounded-full bg-ink px-4 py-2 font-medium text-white disabled:opacity-50">

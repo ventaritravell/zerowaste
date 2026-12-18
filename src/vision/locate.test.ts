@@ -59,14 +59,14 @@ describe("identifyHandler", () => {
     const res = await identifyHandler(req({ image: IMG }), {
       db,
       provider: provider(async () => [
-        { item: "tomato", box: [100, 200, 300, 600], confidence: 0.9 },
+        { item: "strawberry", box: [100, 200, 300, 600], confidence: 0.9 },
         { item: "pomegranate", box: [0, 0, 1000, 1000], confidence: 0.7 },
       ]),
     });
     expect(res.status).toBe(200);
     const { items } = await res.json();
     expect(items).toEqual([
-      { name: "Tomatoes", inCatalog: true, x: 0.2, y: 0.1, w: 0.4, h: 0.2, confidence: 0.9 },
+      { name: "Strawberries", inCatalog: true, x: 0.2, y: 0.1, w: 0.4, h: 0.2, confidence: 0.9 },
       { name: "Pomegranate", inCatalog: false, x: 0, y: 0, w: 1, h: 1, confidence: 0.7 },
     ]);
     expect((await db.select().from(wasteLogs)).length).toBe(before);

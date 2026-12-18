@@ -18,7 +18,7 @@ Built for **Arbiter Hacks V1 — Theme Track: Rethinking Waste**.
 | Bin camera — log throws by camera, photo, or by hand | `/bin` | kitchen (passcode) |
 | Supplier orders — generate, email, CSV, accept | `/orders` | owner (passcode) |
 | Deliveries — record what came in | `/deliveries` | kitchen (passcode) |
-| Public badge + QR | `/badge/casa-verde` | anyone |
+| Public badge + QR | `/badge/verde-smoothies` | anyone |
 
 ## How the AI is used
 
@@ -43,7 +43,7 @@ Needs Node 20+.
 ```bash
 npm install
 cp .env.example .env.local   # add GEMINI_API_KEY and a KITCHEN_PASSCODE
-npm run db:seed              # demo restaurant "Casa Verde" with 3 weeks of data
+npm run db:seed              # demo smoothie bar "Verde Smoothie Bar" with 3 weeks of data
 npm run dev                  # http://localhost:3000
 ```
 

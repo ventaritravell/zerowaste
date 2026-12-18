@@ -52,7 +52,7 @@ describe("write handlers", () => {
     process.env.KITCHEN_PASSCODE = "demo";
     db = await createMemoryDb();
     await seed(db, NOW);
-    rid = (await getRestaurant(db, "casa-verde"))!.id;
+    rid = (await getRestaurant(db, "verde-smoothies"))!.id;
   });
 
   it("rejects writes without the passcode cookie", async () => {

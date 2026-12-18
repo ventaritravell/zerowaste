@@ -24,12 +24,16 @@ async function weekRate(db: Awaited<ReturnType<typeof createMemoryDb>>, offset: 
 }
 
 describe("seed", () => {
-  it("creates Casa Verde with 4 weeks of deliveries and improving waste", async () => {
+  it("creates the smoothie bar with 4 weeks of deliveries and improving waste", async () => {
     const db = await createMemoryDb();
     await seed(db, NOW);
 
     expect(await db.$count(restaurants)).toBe(1);
-    expect(await db.$count(ingredients)).toBe(14);
+    expect(await db.$count(ingredients)).toBe(13);
+    const [shop] = await db.select().from(restaurants);
+    expect(shop).toMatchObject({ slug: "verde-smoothies", name: "Verde Smoothie Bar" });
+    const milks = await db.select().from(ingredients).where(sql`${ingredients.name} like '%milk'`);
+    expect(milks.map((m) => m.unit)).toEqual(["L", "L", "L"]);
 
     for (const offset of [-3, -2, -1, 0]) {
       const r = await weekRate(db, offset);

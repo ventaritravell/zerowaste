@@ -25,7 +25,7 @@ describe("current-week rate (review I1)", () => {
     const monday = new Date("2026-12-14T09:00:00+01:00"); // delivery landed at 08:00, nothing binned yet
     const db = await createMemoryDb();
     await seed(db, monday);
-    const rid = (await getRestaurant(db, "casa-verde"))!.id;
+    const rid = (await getRestaurant(db, "verde-smoothies"))!.id;
     const s = await getWeekSeries(db, rid, 1, monday);
     expect(s[0].rate!).toBeGreaterThan(0.05);
   });
@@ -49,7 +49,7 @@ describe("demo reseed cron (review C1)", () => {
     const now = new Date("2026-12-22T10:00:00+01:00");
     const res = await cronReseedHandler(get("Bearer s3cret"), { db, now });
     expect(res.status).toBe(200);
-    const rid = (await getRestaurant(db, "casa-verde"))!.id;
+    const rid = (await getRestaurant(db, "verde-smoothies"))!.id;
     const [cur] = await getWeekSeries(db, rid, 1, now);
     expect(cur.purchasedCost).toBeGreaterThan(0);
     expect(cur.rate!).toBeLessThan(0.1);
@@ -64,7 +64,7 @@ describe("one accepted order per supplier per week (review I2)", () => {
     env.KITCHEN_PASSCODE = "demo";
     db = await createMemoryDb();
     await seed(db, NOW);
-    rid = (await getRestaurant(db, "casa-verde"))!.id;
+    rid = (await getRestaurant(db, "verde-smoothies"))!.id;
   });
 
   it("regenerating after an accept drafts nothing new for that supplier", async () => {
@@ -105,7 +105,7 @@ describe("dashboard payload (review I4)", () => {
     const db = await createMemoryDb();
     const now = new Date("2026-12-17T12:00:00+01:00");
     await seed(db, now);
-    const rid = (await getRestaurant(db, "casa-verde"))!.id;
+    const rid = (await getRestaurant(db, "verde-smoothies"))!.id;
     const [log] = await getRecentLogs(db, rid, 1);
     expect(log).not.toHaveProperty("thumbnail");
   });
