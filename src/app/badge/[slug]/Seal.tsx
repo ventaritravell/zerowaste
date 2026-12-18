@@ -18,7 +18,7 @@ export function Seal({ certified, rateLabel }: { certified: boolean; rateLabel: 
         {rateLabel}
       </text>
       <text x="120" y="136" textAnchor="middle" fontFamily="var(--font-public), sans-serif" fontSize="11" fill="#52605f">
-        wasted this week
+        wasted, last 7 days
       </text>
       {certified && (
         <path d="M104 150 l10 10 l22 -22" fill="none" stroke="#2f7d4f" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />

@@ -52,14 +52,14 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
       </h1>
       <p className="mx-auto mt-2 max-w-lg text-center text-ink-soft">
         {badge.certified
-          ? `This kitchen is throwing away less than ${fmtPct(rest.targetWasteRate)} of the food it buys this week.`
+          ? `This kitchen is throwing away less than ${fmtPct(rest.targetWasteRate)} of the food it buys, over the last 7 days.`
           : `This kitchen certifies once it throws away less than ${fmtPct(rest.targetWasteRate)} of the food it buys.`}
       </p>
 
       <section className="ticket mt-10 rounded-t-md px-6 pt-5" aria-label="Live numbers">
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <dt className="text-xs text-ink-soft">Food thrown away this week</dt>
+            <dt className="text-xs text-ink-soft">Food thrown away, last 7 days</dt>
             <dd className={`font-display text-4xl font-bold ${badge.certified ? "text-basil" : "text-tomato"}`}>{badge.rateLabel}</dd>
             <dd className="text-xs text-ink-soft">of what it bought, by value</dd>
           </div>
@@ -99,7 +99,7 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
             <li key={s.weekStart.toISOString()} className="flex-1 text-center font-mono text-xs">
               <span className="block text-ink-soft">
                 {s.isCurrent
-                  ? "this week"
+                  ? "last 7 days"
                   : `w/c ${s.weekStart.toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", day: "numeric", month: "short" })}`}
               </span>
               <span className="font-semibold">{fmtPct(s.rate)}</span>
