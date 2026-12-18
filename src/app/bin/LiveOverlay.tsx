@@ -1,22 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { ObjectDetector } from "@mediapipe/tasks-vision";
 import { coverTransform, fmtClock, toScreenBox } from "./overlay";
 import { Tracker, type NamedBox } from "./tracker";
+import type { YoloBox } from "./yolo";
 
-// Pinned to the installed package version so the WASM matches the JS.
-const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm";
-const MODEL =
-  "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite";
-/** Things that are never the food being thrown away; everything else gets a box and Gemini decides. */
-const NOT_FOOD = [
-  "person", "chair", "couch", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard",
-  "cell phone", "book", "clock", "sink", "refrigerator", "oven", "microwave", "toaster", "car", "bus", "truck",
-  "bicycle", "motorcycle", "airplane", "train", "boat", "traffic light", "stop sign", "bench", "cat", "dog", "tie",
-];
 const ASK_GAP_MS = 700; // at most ~1.4 naming calls a second, and only while something new is on screen
-const SCAN_GAP_MS = 1800; // looking for food the fast detector can't see, only while the picture moves
+const SCAN_GAP_MS = 1800; // looking for food YOLO can't see, only while the picture moves
 const RETRY_REJECTED_MS = 2500;
 const FLASH_MS = 2600;
 const LIME = "#c5e81e";
@@ -34,8 +24,9 @@ function frameJpeg(v: HTMLVideoElement) {
 }
 
 /**
- * Live boxes over the bin camera. An on-device detector finds *where* things are every frame and a
- * tracker glides the boxes; Gemini names each new thing once and the name sticks to its box.
+ * Live boxes over the bin camera. YOLO11n, in a background worker, finds *where* things are as often
+ * as the device allows and a tracker glides the boxes; Gemini names each new thing once and the name
+ * sticks to its box.
  */
 export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HTMLVideoElement | null>; ready: boolean; flash: Flash | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -49,14 +40,13 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
 
   useEffect(() => {
     if (!ready) return;
-    let detector: ObjectDetector | null = null;
     let raf = 0;
     let stopped = false;
     let last = performance.now();
-    let lastDetect = 0;
-    let detectCost = 0; // ms the last detection took; slow phones detect less often so the video stays smooth
-    const small = document.createElement("canvas"); // the detector looks at a small copy: much cheaper on phones
-    const smallCtx = small.getContext("2d")!;
+    let yoloReady = false;
+    let inFlight = false;
+    let lastResult = 0;
+    let view = { cw: 0, ch: 0 }; // overlay size, for placing boxes that arrive between frames
     let asking = false;
     let lastAsk = 0;
     let backoffUntil = 0;
@@ -71,25 +61,43 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
     sample.height = 36;
     const sctx = sample.getContext("2d", { willReadFrequently: true })!;
 
-    import("@mediapipe/tasks-vision")
-      .then(async ({ FilesetResolver, ObjectDetector }) => {
-        const files = await FilesetResolver.forVisionTasks(WASM);
-        const make = (delegate: "GPU" | "CPU") =>
-          ObjectDetector.createFromOptions(files, {
-            baseOptions: { modelAssetPath: MODEL, delegate },
-            runningMode: "VIDEO",
-            scoreThreshold: 0.25,
-            maxResults: 6,
-            categoryDenylist: NOT_FOOD,
-          });
-        return make("GPU").catch(() => make("CPU"));
-      })
-      .then((d) => {
-        if (stopped) return d.close();
-        detector = d;
+    // classic worker: Turbopack bundles workers with importScripts, which module workers refuse
+    const worker = new Worker(new URL("./yolo.worker.ts", import.meta.url));
+    worker.onmessage = (e: MessageEvent<{ type: "ready" | "error" | "boxes"; boxes?: YoloBox[]; backend?: string; ms?: number; message?: string }>) => {
+      if (stopped) return;
+      const m = e.data;
+      // for checking on a phone: <canvas data-yolo="webgpu · 38 ms · 2 boxes">
+      const c = canvasRef.current;
+      if (c) {
+        if (m.type === "ready") c.dataset.yolo = m.backend!;
+        else if (m.type === "error") c.dataset.yoloError = m.message!.slice(0, 200);
+        else c.dataset.yolo = `${c.dataset.yolo?.split(" ")[0]} · ${m.ms} ms · ${m.boxes!.length} boxes`;
+      }
+      if (m.type === "ready") {
+        yoloReady = true;
         setStatus("on");
-      })
-      .catch(() => setStatus("off"));
+      } else if (m.type === "error") {
+        inFlight = false;
+        if (!yoloReady) setStatus("off");
+      } else if (m.type === "boxes") {
+        inFlight = false;
+        const v = videoRef.current;
+        const at = performance.now();
+        // slow devices detect less often: keep boxes alive across the gap so they don't blink
+        if (lastResult) tracker.keepMs = Math.min(1500, Math.max(450, (at - lastResult) * 2.5));
+        lastResult = at;
+        if (!v?.videoWidth || !view.cw) return;
+        const t = coverTransform(v.videoWidth, v.videoHeight, view.cw, view.ch);
+        tracker.detect(
+          m.boxes!.map((b) => ({ ...toScreenBox({ originX: b.x, originY: b.y, width: b.w, height: b.h }, t), label: null, score: b.score })),
+          at,
+        );
+      }
+    };
+    worker.onerror = (e) => {
+      if (canvasRef.current) canvasRef.current.dataset.yoloError = String(e.message || "worker failed to start");
+      if (!yoloReady) setStatus("off");
+    };
 
     async function ask(v: HTMLVideoElement, cw: number, ch: number, now: number) {
       asking = true;
@@ -146,27 +154,16 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cw, ch);
 
-      if (detector && v.readyState >= 2 && now - lastDetect >= detectCost * 1.3) {
-        const t0 = performance.now();
-        lastDetect = now;
-        const sw = Math.min(384, v.videoWidth);
-        const sh = Math.round((v.videoHeight * sw) / v.videoWidth);
-        if (small.width !== sw || small.height !== sh) [small.width, small.height] = [sw, sh];
-        smallCtx.drawImage(v, 0, 0, sw, sh);
-        const up = v.videoWidth / sw;
-        const t = coverTransform(v.videoWidth, v.videoHeight, cw, ch);
-        const dets = detector.detectForVideo(small, now).detections.flatMap((d) => {
-          const cat = d.categories[0];
-          const b = d.boundingBox;
-          return cat && b
-            ? [{ ...toScreenBox({ originX: b.originX * up, originY: b.originY * up, width: b.width * up, height: b.height * up }, t), label: null, score: cat.score }]
-            : [];
-        });
-        tracker.detect(dets, now);
-        detectCost = detectCost * 0.7 + (performance.now() - t0) * 0.3;
-      } else {
-        tracker.detect([], now); // still expire boxes when the detector isn't running this frame
+      view = { cw, ch };
+      if (yoloReady && !inFlight && v.readyState >= 2) {
+        inFlight = true;
+        createImageBitmap(v)
+          .then((bitmap) => worker.postMessage({ type: "frame", bitmap }, [bitmap]))
+          .catch(() => {
+            inFlight = false;
+          });
       }
+      tracker.detect([], now); // expire boxes that YOLO stopped seeing
       tracker.step(dt);
 
       // cheap motion check, a few times a second: only then is it worth asking Gemini to scan
@@ -239,7 +236,7 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
-      detector?.close();
+      worker.terminate();
     };
   }, [ready, videoRef]);
 

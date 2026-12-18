@@ -12,6 +12,18 @@ describe("iou", () => {
 });
 
 describe("Tracker", () => {
+  it("keeps boxes alive longer when detections come less often (slow phones)", () => {
+    const t = new Tracker();
+    t.detect([{ ...box(100, 100), label: null, score: 0.8 }], 0);
+    t.detect([], 600);
+    expect(t.tracks).toHaveLength(0); // default: gone after ~450 ms
+    const slow = new Tracker();
+    slow.keepMs = 1000;
+    slow.detect([{ ...box(100, 100), label: null, score: 0.8 }], 0);
+    slow.detect([], 600);
+    expect(slow.tracks).toHaveLength(1);
+  });
+
   it("keeps the same id as an object moves, and the drawn box glides instead of jumping", () => {
     const t = new Tracker();
     t.detect([{ ...box(100, 100), label: "Banana", score: 0.8 }], 0);

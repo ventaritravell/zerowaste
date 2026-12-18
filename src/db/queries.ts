@@ -135,6 +135,7 @@ export async function getRecentDeliveries(db: Db, restaurantId: number, limit: n
       id: deliveries.id,
       name: ingredients.name,
       kg: deliveries.kg,
+      unit: ingredients.unit,
       deliveredAt: deliveries.deliveredAt,
       source: deliveries.source,
       cost: sql<number>`${deliveries.kg} * ${ingredients.pricePerKg}`,

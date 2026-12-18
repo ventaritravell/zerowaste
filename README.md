@@ -76,4 +76,6 @@ docs/           design, plan, submission writeup, video script, deploy guide
 
 ## License
 
-MIT
+AGPL-3.0 (see [LICENSE](LICENSE)). The live bin-camera boxes use the YOLO11n model by Ultralytics,
+which is licensed under AGPL-3.0, so this project is too: if you run a modified version as a web
+service, you must publish your changes under the same licence.

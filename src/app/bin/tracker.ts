@@ -74,6 +74,8 @@ function matchScore(t: Track, d: FastDetection): number {
 
 export class Tracker {
   tracks: Track[] = [];
+  /** how long a box survives without a fresh detection; raised on devices that detect less often */
+  keepMs = KEEP_MS;
   private nextId = 1;
   /** named boxes that vanished recently: a box reappearing nearby takes the name back */
   private recent: { box: Box; name: string; inCatalog: boolean; gone: number }[] = [];
@@ -173,7 +175,7 @@ export class Tracker {
   private prune(now: number) {
     const keep: Track[] = [];
     for (const t of this.tracks) {
-      if (now - t.seen <= (t.aiOnly ? AI_ONLY_KEEP_MS : KEEP_MS)) keep.push(t);
+      if (now - t.seen <= (t.aiOnly ? Math.max(AI_ONLY_KEEP_MS, this.keepMs) : this.keepMs)) keep.push(t);
       else if (t.name) this.recent.push({ box: { ...t.target }, name: t.name, inCatalog: t.inCatalog, gone: now });
     }
     this.tracks = keep;

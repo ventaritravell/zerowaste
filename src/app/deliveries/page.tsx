@@ -4,11 +4,12 @@ import { PageLoading } from "@/components/PageLoading";
 import { getDb } from "@/db/client";
 import { getRecentDeliveries } from "@/db/queries";
 import { currentRestaurant, restaurantIngredients } from "@/server/restaurant";
-import { fmtEur, fmtKg } from "@/domain/format";
+import { fmtEur } from "@/domain/format";
+import { fmtQty } from "@/domain/forecast";
 import { KitchenNav } from "@/components/KitchenNav";
 import { DeliveryForm } from "./DeliveryForm";
 
-const SOURCE: Record<string, string> = { seed: "invoice", manual: "recorded", order: "from accepted order" };
+const SOURCE: Record<string, string> = { seed: "invoice", manual: "recorded", order: "from accepted order", import: "imported (WhatsApp / Makro)" };
 
 async function DeliveriesPageContent() {
   await connection();
@@ -43,7 +44,7 @@ async function DeliveriesPageContent() {
                   {r.deliveredAt.toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short" })}
                 </td>
                 <td>{r.name}</td>
-                <td className="text-right">{fmtKg(r.kg)}</td>
+                <td className="text-right">{fmtQty(Math.round(r.kg * 10) / 10, r.unit)}</td>
                 <td className="text-right">{fmtEur(Number(r.cost))}</td>
                 <td className="pl-4 font-sans text-xs text-ink-soft">
                   {SOURCE[r.source]}
