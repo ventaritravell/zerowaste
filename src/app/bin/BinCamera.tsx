@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtEur, fmtKg } from "@/domain/format";
+import { LiveOverlay, type Flash } from "./LiveOverlay";
 
 type CatalogItem = { id: number; name: string; pricePerKg: number };
 type Item = {
@@ -44,6 +45,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
   const [total, setTotal] = useState(startTotal);
   const [notice, setNotice] = useState<{ tone: "warn" | "info"; text: string } | null>(null);
   const [visionDown, setVisionDown] = useState(false);
+  const [flash, setFlash] = useState<Flash | null>(null);
   const busyRef = useRef(false);
   const router = useRouter();
 
@@ -58,6 +60,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
       .then((s) => {
         if (cancelled) return s.getTracks().forEach((t) => t.stop());
         stream = s;
+        setCamError(null); // the page can be kept alive between visits; drop a stale "camera not available"
         if (videoRef.current) {
           videoRef.current.srcObject = s;
           videoRef.current.onloadedmetadata = () => setReady(true);
@@ -99,6 +102,10 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
           return;
         }
         const now = Date.now();
+        setFlash({
+          text: `${found.map((f) => `${f.label} ${fmtKg(f.kg)}`).join(" + ")} · −${fmtEur(found.reduce((s, f) => s + f.cost, 0))}`,
+          at: now,
+        });
         setItems((prev) => [...found.map((f) => ({ ...f, source: "camera" as const, thumb, at: now })), ...prev]);
         setTotal((t) => t + found.reduce((s, f) => s + f.cost, 0));
       } catch {
@@ -174,6 +181,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
       <section aria-label="Bin camera">
         <div className="relative aspect-video overflow-hidden rounded-[2rem] bg-ink">
           <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
+          <LiveOverlay videoRef={videoRef} ready={ready} flash={flash} />
           {camError && <p className="absolute inset-0 grid place-items-center p-8 text-center text-white/80">{camError}</p>}
           <div className="absolute left-3 top-3 flex gap-2 font-mono text-[11px] uppercase tracking-wider">
             <span className="rounded-full bg-black/60 px-3 py-1 text-white">{ready ? "● live" : "camera off"}</span>
