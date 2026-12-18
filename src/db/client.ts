@@ -22,7 +22,10 @@ async function createDb(): Promise<Db> {
   if (url) {
     const { Pool } = await import("pg");
     const { drizzle } = await import("drizzle-orm/node-postgres");
-    const pool = new Pool({ connectionString: url, max: 3 });
+    // Supabase poolers speak TLS with a certificate from Supabase's own CA, which Node doesn't
+    // ship. Encrypt the connection; skip chain verification only for Supabase hosts.
+    const ssl = /\.supabase\.(com|co)/.test(url) ? { rejectUnauthorized: false } : undefined;
+    const pool = new Pool({ connectionString: url, max: 3, ssl });
     return drizzle(pool, { schema }) as unknown as Db;
   }
   const { PGlite } = await import("@electric-sql/pglite");

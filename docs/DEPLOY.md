@@ -4,7 +4,7 @@ About 15 minutes. You need a GitHub account, a Supabase account and a Vercel acc
 
 ## 1. Database — Supabase
 
-1. Create a project at supabase.com (pick an EU region, e.g. Frankfurt).
+1. Create a project at supabase.com (pick an EU region, e.g. Ireland (eu-west-1)).
 2. Project → **Connect** → copy the **Transaction pooler** connection string (port 6543). Put the database password in it.
 3. On your machine, in the project folder, put it in `.env.local`:
    ```
@@ -34,7 +34,7 @@ Create an API key at https://aistudio.google.com/apikey. The free tier is enough
    | `NEXT_PUBLIC_SITE_URL` | `https://<your-project>.vercel.app` (after the first deploy) |
    | `CRON_SECRET` | any long random string — lets Vercel's daily cron rebuild the demo data |
 
-   `vercel.json` pins functions to Frankfurt (`fra1`, next to the Supabase EU region) and runs `/api/cron/reseed` daily at 08:00 UTC, so the demo restaurant's weeks stay current during judging. Without `KITCHEN_PASSCODE` the production kitchen screens stay locked.
+   `vercel.json` pins functions to Dublin (`dub1`, next to your Supabase project in eu-west-1) and runs `/api/cron/reseed` daily at 08:00 UTC, so the demo restaurant's weeks stay current during judging. Without `KITCHEN_PASSCODE` the production kitchen screens stay locked.
 
 4. Deploy. Open `/badge/casa-verde` to check the public page, then `/bin` (enter the passcode).
 5. After setting `NEXT_PUBLIC_SITE_URL`, redeploy so the QR code points at the real address.

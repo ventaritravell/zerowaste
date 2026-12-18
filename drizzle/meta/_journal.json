@@ -8,6 +8,13 @@
       "when": 1797542913130,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797584328806,
+      "tag": "0001_enable_rls",
+      "breakpoints": true
     }
   ]
 }
