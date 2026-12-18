@@ -147,6 +147,25 @@ describe("detectHandler", () => {
   });
 });
 
+describe("cartons and spoiled food", () => {
+  const one = (o: Record<string, unknown>) => parseDetections(JSON.stringify({ items: [{ item: "Oat milk", category: "milk", confidence: 0.9, hand_visible: true, ...o }] }))[0];
+
+  it("weighs milk as whole cartons", () => {
+    expect(one({ count: 2, unit_weight_kg: 1 }).estimated_weight_kg).toBe(2);
+  });
+
+  it("asks for whole cartons, never how full they look", () => {
+    const p = detectPrompt(["Oat milk"]);
+    expect(p).toMatch(/whole containers only, never how full/);
+    expect(p).not.toMatch(/how full it is/);
+  });
+
+  it("passes on whether the food had gone off", () => {
+    expect(one({ item: "Avocado", count: 2, unit_weight_kg: 0.2, spoiled: true }).spoiled).toBe(true);
+    expect(one({ count: 1, unit_weight_kg: 1 }).spoiled).toBe(false);
+  });
+});
+
 describe("weight from pieces, with the hand as a ruler", () => {
   const one = (o: Record<string, unknown>) => parseDetections(JSON.stringify({ items: [{ item: "Bananas", category: "fruit", confidence: 0.9, hand_visible: true, ...o }] }))[0];
 

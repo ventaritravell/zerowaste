@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { deliveries, ingredients, orders, restaurants, suppliers, wasteLogs } from "./schema";
 import type { IngredientWeek } from "@/domain/orders";
-import { forecastLine, type ForecastLine, type WeekWindow } from "@/domain/forecast";
+import { forecastLine, isOldBatchSpoil, ranOutDays, type ForecastLine, type WeekWindow } from "@/domain/forecast";
 import { wasteRate, weekTotals } from "@/domain/metrics";
 import { shiftWeek, weekRange } from "@/domain/week";
 
@@ -180,12 +180,22 @@ export async function getForecast(db: Db, restaurantId: number, now: Date): Prom
     .from(deliveries)
     .where(and(eq(deliveries.restaurantId, restaurantId), gte(deliveries.deliveredAt, from), lt(deliveries.deliveredAt, now)));
   const wasted = await db
-    .select({ id: wasteLogs.ingredientId, kg: wasteLogs.kg, at: wasteLogs.loggedAt })
+    .select({ id: wasteLogs.ingredientId, kg: wasteLogs.kg, at: wasteLogs.loggedAt, spoiled: wasteLogs.spoiled })
     .from(wasteLogs)
     .where(and(eq(wasteLogs.restaurantId, restaurantId), gte(wasteLogs.loggedAt, from), lt(wasteLogs.loggedAt, now)));
 
   const windows = new Map<number, WeekWindow[]>(
     ings.map((i) => [i.id, Array.from({ length: FORECAST_WEEKS }, () => ({ bought: 0, wasted: 0, deliveries: 0 }))]),
+  );
+  // a week further back, so the first throws in the window can see the batch before theirs
+  const earlierDeliveries = await db
+    .select({ id: deliveries.ingredientId, at: deliveries.deliveredAt })
+    .from(deliveries)
+    .where(and(eq(deliveries.restaurantId, restaurantId), gte(deliveries.deliveredAt, new Date(from.getTime() - 7 * DAY)), lt(deliveries.deliveredAt, now)));
+  const deliveryTimes = new Map<number, Date[]>();
+  for (const d of earlierDeliveries) deliveryTimes.set(d.id, [...(deliveryTimes.get(d.id) ?? []), d.at]);
+  const windowTimes = new Map<number, Array<Array<{ at: Date; kg: number }>>>(
+    ings.map((i) => [i.id, Array.from({ length: FORECAST_WEEKS }, () => [] as Array<{ at: Date; kg: number }>)]),
   );
   const slot = (at: Date) => Math.min(FORECAST_WEEKS - 1, Math.floor((at.getTime() - from.getTime()) / (7 * DAY)));
   for (const b of bought) {
@@ -193,11 +203,14 @@ export async function getForecast(db: Db, restaurantId: number, now: Date): Prom
     if (w) {
       w.bought += b.kg;
       w.deliveries += 1;
+      windowTimes.get(b.id)![slot(b.at)].push({ at: b.at, kg: b.kg });
     }
   }
   for (const x of wasted) {
     const w = x.id === null ? undefined : windows.get(x.id)?.[slot(x.at)];
-    if (w) w.wasted += x.kg;
+    if (!w) continue;
+    w.wasted += x.kg;
+    if (x.spoiled && isOldBatchSpoil(x.at, deliveryTimes.get(x.id!) ?? [])) w.oldBatchSpoiled = (w.oldBatchSpoiled ?? 0) + x.kg;
   }
   return ings.flatMap((i) => {
     const line = forecastLine({
@@ -207,6 +220,7 @@ export async function getForecast(db: Db, restaurantId: number, now: Date): Prom
       supplierId: i.supplierId,
       packSizeKg: i.packSizeKg,
       weeks: windows.get(i.id)!,
+      ranOutDays: ranOutDays(windowTimes.get(i.id)!),
     });
     return line ? [line] : [];
   });

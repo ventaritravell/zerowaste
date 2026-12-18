@@ -51,10 +51,12 @@ describe("seed", () => {
   it("delivers whole supplier packs, so orders never round above last week", async () => {
     const db = await createMemoryDb();
     await seed(db, NOW);
+    // the weekly orders; emergency top-ups are a few cartons, not packs
     const rows = await db
       .select({ kg: deliveries.kg, pack: ingredients.packSizeKg })
       .from(deliveries)
-      .innerJoin(ingredients, sql`${ingredients.id} = ${deliveries.ingredientId}`);
+      .innerJoin(ingredients, sql`${ingredients.id} = ${deliveries.ingredientId}`)
+      .where(sql`${deliveries.source} = 'seed'`);
     for (const r of rows) expect(Math.abs(r.kg / r.pack - Math.round(r.kg / r.pack))).toBeLessThan(1e-9);
   });
 

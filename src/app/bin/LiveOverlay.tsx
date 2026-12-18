@@ -204,18 +204,18 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
         ctx.fillText(text, b.x + 7, ty + 13);
       }
 
-      // REC clock, bottom centre
+      // REC clock, top centre (the buttons sit at the bottom)
       const clock = fmtClock(now - started);
       ctx.font = "700 20px ui-monospace, SFMono-Regular, Menlo, monospace";
       const cwid = ctx.measureText(clock).width + 24;
       ctx.fillStyle = "rgba(19,51,17,0.78)";
       ctx.beginPath();
-      ctx.roundRect((cw - cwid) / 2, ch - 46, cwid, 34, 8);
+      ctx.roundRect((cw - cwid) / 2, 16, cwid, 34, 8);
       ctx.fill();
       ctx.fillStyle = "#ffffff";
-      ctx.fillText(clock, (cw - cwid) / 2 + 12, ch - 29);
+      ctx.fillText(clock, (cw - cwid) / 2 + 12, 33);
 
-      // LOGGED tag after a saved throw
+      // LOGGED tag after a saved throw, under the clock
       const f = flashRef.current;
       if (f && Date.now() - f.at < FLASH_MS) {
         ctx.globalAlpha = Math.min(1, (FLASH_MS - (Date.now() - f.at)) / 500);
@@ -224,10 +224,10 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
         const w = ctx.measureText(text).width + 28;
         ctx.fillStyle = LIME;
         ctx.beginPath();
-        ctx.roundRect((cw - w) / 2, 18, w, 38, 19);
+        ctx.roundRect((cw - w) / 2, 60, w, 38, 19);
         ctx.fill();
         ctx.fillStyle = INK;
-        ctx.fillText(text, (cw - w) / 2 + 14, 37);
+        ctx.fillText(text, (cw - w) / 2 + 14, 79);
         ctx.globalAlpha = 1;
       }
     };

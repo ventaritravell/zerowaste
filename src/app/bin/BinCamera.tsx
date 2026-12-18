@@ -15,6 +15,7 @@ type Item = {
   confidence: number | null;
   ingredientId: number | null;
   needsReview: boolean;
+  spoiled?: boolean;
   source: "camera" | "hand";
   thumb?: string;
   at: number;
@@ -177,91 +178,133 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
     if (costDelta) setTotal((t) => t + costDelta);
   }
 
+  const logHandRef = useRef<HTMLDivElement>(null);
+  const shiftRef = useRef<HTMLElement>(null);
+  const toReview = items.filter((i) => i.needsReview).length;
+  const scrollTo = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: "smooth", block: "start" });
+
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
-      <section aria-label="Bin camera">
-        <div className="relative aspect-video overflow-hidden rounded-[2rem] bg-ink">
-          <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
-          <LiveOverlay videoRef={videoRef} ready={ready} flash={flash} />
-          {camError && <p className="absolute inset-0 grid place-items-center p-8 text-center text-white/80">{camError}</p>}
-          <div className="absolute left-3 top-3 flex gap-2 font-mono text-[11px] uppercase tracking-wider">
-            <span className="rounded-full bg-black/60 px-3 py-1 text-white">{ready ? "● live · v5 yolo" : "camera off"}</span>
-            {auto && (
-              <span className={`rounded-full px-3 py-1 ${motion ? "bg-tomato text-white" : "bg-black/60 text-white/80"}`}>
-                {motion ? "movement…" : "watching bin"}
-              </span>
-            )}
+    <div>
+      {/* the camera is the page: full width, full height under the top bar */}
+      <section aria-label="Bin camera" className="relative h-[calc(100dvh-4rem)] w-full overflow-hidden bg-black">
+        <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
+        <LiveOverlay videoRef={videoRef} ready={ready} flash={flash} />
+        {camError && (
+          <div className="absolute inset-0 grid place-items-center p-8 text-center">
+            <div className="max-w-sm text-white/85">
+              <p className="font-display text-2xl font-extrabold">Camera is off</p>
+              <p className="mt-2 text-sm text-white/65">{camError}</p>
+            </div>
           </div>
-          {busy && (
-            <div className="absolute inset-x-0 bottom-0 bg-black/70 px-4 py-2 font-mono text-sm text-white">Reading the throw…</div>
-          )}
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            onClick={capture}
-            disabled={!ready || busy}
-            className="rounded-full bg-lime px-7 py-3 font-display text-xl font-black uppercase tracking-wide text-ink shadow hover:brightness-95 disabled:opacity-50"
-          >
-            Log throw
-          </button>
-          <label className="flex cursor-pointer items-center gap-2 rounded-full border border-steel-dark bg-white px-4 py-3 text-sm">
-            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} disabled={!ready} className="accent-basil" />
-            Log automatically when something goes in
-          </label>
-          <label className="cursor-pointer text-sm text-ink-soft underline underline-offset-4 hover:text-ink">
-            Use a photo instead
-            <input type="file" accept="image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && onPhoto(e.target.files[0])} />
-          </label>
-        </div>
-
-        {notice && (
-          <p
-            role="status"
-            className={`mt-4 rounded-2xl px-4 py-3 text-sm ${notice.tone === "warn" ? "bg-tomato-soft text-tomato" : "bg-white/70 text-ink"}`}
-          >
-            {notice.text}
-          </p>
         )}
 
-        <ManualLog
-          catalog={catalog}
-          highlight={visionDown}
-          onLogged={(it) => {
-            setItems((prev) => [it, ...prev]);
-            setTotal((t) => t + it.cost);
-          }}
-        />
-      </section>
-
-      <aside className="space-y-6">
-        <div className="ticket rounded-t-md px-5 pt-4">
-          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">Thrown away this week</p>
-          <p key={total.toFixed(2)} className="bump font-display text-6xl font-extrabold text-tomato tabular-nums">
+        <div className="absolute left-4 top-4 flex gap-2 font-mono text-[11px] uppercase tracking-wider">
+          <span className="rounded-full bg-black/60 px-3 py-1.5 text-white backdrop-blur">{ready ? "● live · v5 yolo" : "camera off"}</span>
+          {auto && (
+            <span className={`rounded-full px-3 py-1.5 backdrop-blur ${motion ? "bg-tomato text-white" : "bg-black/60 text-white/80"}`}>
+              {motion ? "movement…" : "watching bin"}
+            </span>
+          )}
+        </div>
+        <button
+          onClick={() => scrollTo(shiftRef.current)}
+          className="absolute right-4 top-4 rounded-2xl bg-black/60 px-4 py-2 text-right text-white backdrop-blur hover:bg-black/75"
+        >
+          <span className="block text-[11px] text-white/65">Thrown away this week</span>
+          <span key={total.toFixed(2)} className="bump block font-display text-2xl font-extrabold text-lime tabular-nums">
             {fmtEur(total)}
+          </span>
+        </button>
+
+        <FirstTimeTip />
+
+        <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-4 pb-5 pt-20">
+          {busy && <p className="rounded-full bg-black/70 px-4 py-1.5 font-mono text-sm text-white">Reading the throw…</p>}
+          {notice && (
+            <p
+              role="status"
+              className={`max-w-xl rounded-2xl px-4 py-2.5 text-center text-sm ${notice.tone === "warn" ? "bg-tomato text-white" : "bg-white/90 text-ink"}`}
+            >
+              {notice.text}
+              {visionDown && (
+                <button onClick={() => scrollTo(logHandRef.current)} className="ml-2 font-semibold underline">
+                  Log by hand ↓
+                </button>
+              )}
+            </p>
+          )}
+          {toReview > 0 && (
+            <button onClick={() => scrollTo(shiftRef.current)} className="rounded-full bg-white px-4 py-1.5 text-sm font-semibold text-ink shadow">
+              Check {toReview} throw{toReview > 1 ? "s" : ""} below ↓
+            </button>
+          )}
+
+          {/* Auto-log is the main way to use it: start it once, then just throw */}
+          <button
+            onClick={() => setAuto((a) => !a)}
+            disabled={!ready}
+            aria-pressed={auto}
+            className={`flex items-center gap-3 whitespace-nowrap rounded-full px-7 py-4 font-display text-xl font-black uppercase sm:px-10 sm:text-2xl tracking-wide shadow-lg shadow-black/30 transition active:scale-[0.98] disabled:opacity-50 ${
+              auto ? "bg-white text-ink hover:bg-white/90" : "bg-lime text-ink hover:brightness-95"
+            }`}
+          >
+            <span aria-hidden className={`size-3.5 rounded-full ${auto ? "animate-pulse bg-tomato" : "bg-ink"}`} />
+            {auto ? "Auto-log on · tap to stop" : "Start auto-log"}
+          </button>
+          <p className="text-xs text-white/70">
+            {auto ? "Each throw is logged by itself once the food is still over the bin." : "Starts watching the bin and logs every throw by itself."}
           </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              onClick={capture}
+              disabled={!ready || busy}
+              className="rounded-full bg-black/55 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur hover:bg-black/75 disabled:opacity-50"
+            >
+              Log one throw now
+            </button>
+            <label className="cursor-pointer rounded-full bg-black/55 px-5 py-2.5 text-sm text-white backdrop-blur hover:bg-black/75">
+              Upload photo
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && onPhoto(e.target.files[0])} />
+            </label>
+          </div>
         </div>
 
-        <section className="ticket rounded-t-md px-5 pt-4 font-mono text-sm" aria-label="This session">
-          <h2 className="font-display text-lg font-bold uppercase tracking-wide">This shift</h2>
-          <div className="ticket-rule mt-2" />
+        <button
+          onClick={() => scrollTo(shiftRef.current)}
+          aria-label="Show this shift and more below"
+          className="absolute bottom-4 right-4 hidden rounded-full bg-black/55 px-4 py-2 text-sm text-white backdrop-blur hover:bg-black/75 md:block"
+        >
+          This shift{items.length ? ` (${items.length})` : ""} ↓
+        </button>
+      </section>
+
+      {/* a short scroll below: what was logged, typing it in by hand, tips */}
+      <div className="mx-auto grid max-w-[90rem] gap-4 px-4 py-6 lg:grid-cols-[1.4fr_1fr_1fr] lg:px-6">
+        <section ref={shiftRef} className="scroll-mt-20 rounded-[1.75rem] bg-white px-5 py-4 text-sm shadow-sm" aria-label="This session">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-display text-lg font-extrabold uppercase tracking-wide">This shift</h2>
+            <span className="text-xs text-ink-soft">
+              {items.length} logged · this week {fmtEur(total)}
+            </span>
+          </div>
           {items.length === 0 ? (
-            <p className="py-6 text-center text-ink-soft">Hold the food over the bin and press Log throw.</p>
+            <p className="py-8 text-center text-ink-soft">Nothing yet. Each throw shows up here with its weight and cost.</p>
           ) : (
-            <ul>
+            <ul className="mt-2">
               {items.map((it) => (
-                <li key={it.logId} className="print-in border-b border-dashed border-steel-dark/70 py-2 last:border-0">
-                  <div className="flex items-start gap-3">
+                <li key={it.logId} className="print-in border-b border-steel-dark/70 py-2.5 last:border-0">
+                  <div className="flex items-center gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element -- local data: URL thumbnail, nothing to optimize */}
-                    {it.thumb && <img src={it.thumb} alt="" className="h-10 w-14 rounded object-cover" />}
-                    <span className="flex-1 leading-5">
-                      {it.label} <span className="text-ink-soft">· {fmtAmount(it.kg, unitOf(catalog, it.ingredientId))}</span>
-                      <br />
-                      <span className="text-[10px] uppercase tracking-wider text-ink-soft">
-                        {it.source === "hand" ? "by hand" : `camera ${Math.round((it.confidence ?? 0) * 100)}%`}
+                    {it.thumb ? <img src={it.thumb} alt="" className="size-11 rounded-xl object-cover" /> : (
+                      <span aria-hidden className="grid size-11 place-items-center rounded-xl bg-row font-display font-black text-basil">{it.label.charAt(0)}</span>
+                    )}
+                    <span className="min-w-0 flex-1 leading-5">
+                      <span className="block truncate font-semibold">{it.label}</span>
+                      <span className="text-xs text-ink-soft">
+                        {fmtAmount(it.kg, unitOf(catalog, it.ingredientId))}{it.spoiled ? " · spoiled" : ""} · {it.source === "hand" ? "by hand" : `camera ${Math.round((it.confidence ?? 0) * 100)}%`}
                       </span>
                     </span>
-                    <span className={`font-semibold ${it.cost > 0 ? "text-tomato" : "text-ink-soft"}`}>
+                    <span className={`font-semibold tabular-nums ${it.cost > 0 ? "text-tomato" : "text-ink-soft"}`}>
                       {it.cost > 0 ? `−${fmtEur(it.cost)}` : "—"}
                     </span>
                   </div>
@@ -274,7 +317,62 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
             </ul>
           )}
         </section>
-      </aside>
+        <div ref={logHandRef} className="scroll-mt-20">
+          <ManualLog
+            catalog={catalog}
+            highlight={visionDown}
+            onLogged={(it) => {
+              setItems((prev) => [it, ...prev]);
+              setTotal((t) => t + it.cost);
+            }}
+          />
+        </div>
+        <div className="rounded-[1.75rem] bg-white p-5 text-sm shadow-sm">
+          <h2 className="font-display text-lg font-bold uppercase tracking-wide">Getting a good weight</h2>
+          <ul className="mt-2 space-y-1.5 text-ink-soft">
+            <li>✋ Keep your hand in the shot: it&apos;s the ruler for size.</li>
+            <li>🍌 Spread pieces out so each one can be counted.</li>
+            <li>🥛 For milk, show the carton so the AI can see how full it is.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TIP_KEY = "zwk-bin-tip-seen";
+
+/** Three steps for a first-time user, over the camera. Hidden for good once closed. */
+function FirstTimeTip() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShow(localStorage.getItem(TIP_KEY) !== "1"), 0);
+    return () => clearTimeout(t);
+  }, []);
+  if (!show) return null;
+  const close = () => {
+    localStorage.setItem(TIP_KEY, "1");
+    setShow(false);
+  };
+  return (
+    <div className="absolute left-1/2 top-16 w-[min(92%,34rem)] -translate-x-1/2 rounded-[1.5rem] bg-white/95 p-4 text-ink shadow-xl backdrop-blur">
+      <div className="flex items-start justify-between gap-3">
+        <p className="font-display text-lg font-extrabold">How to log a throw</p>
+        <button onClick={close} aria-label="Close tips" className="rounded-full px-2 text-lg leading-none text-ink-soft hover:text-ink">
+          ×
+        </button>
+      </div>
+      <ol className="mt-2 grid gap-2 text-sm sm:grid-cols-3">
+        {["Tap Start auto-log once", "Hold each food over the bin, in your hand, then drop it", "Scroll down to check the name and weight"].map((t, i) => (
+          <li key={t} className="flex gap-2 rounded-2xl bg-row p-2.5">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-xs font-bold text-lime">{i + 1}</span>
+            {t}
+          </li>
+        ))}
+      </ol>
+      <button onClick={close} className="mt-3 w-full rounded-full bg-ink py-2 text-sm font-semibold text-white">
+        Got it
+      </button>
     </div>
   );
 }
@@ -397,7 +495,7 @@ function ManualLog({
   return (
     <form
       onSubmit={submit}
-      className={`mt-6 rounded-[1.75rem] border p-5 ${highlight ? "border-tomato bg-tomato-soft/40" : "border-transparent bg-white shadow-sm"}`}
+      className={`rounded-[1.75rem] border p-5 ${highlight ? "border-tomato bg-tomato-soft/40" : "border-transparent bg-white shadow-sm"}`}
     >
       <h2 className="font-display text-lg font-bold uppercase tracking-wide">Log by hand</h2>
       <div className="mt-2 flex flex-wrap gap-2">

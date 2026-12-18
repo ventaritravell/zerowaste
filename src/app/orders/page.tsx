@@ -15,22 +15,40 @@ import { PastOrders } from "./PastOrders";
 import { WhatsappChat } from "./WhatsappChat";
 import { whatsappConfig } from "@/server/whatsapp";
 
-function Step({ n, title, lead, children }: { n: number; title: string; lead: string; children: React.ReactNode }) {
+function Card({ id, title, lead, children, className = "" }: { id?: string; title: string; lead?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className="mt-12" aria-labelledby={`step-${n}`}>
-      <div className="flex items-baseline gap-3">
-        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-ink font-display text-lg font-black text-lime">
-          {n}
-        </span>
-        <div>
-          <h2 id={`step-${n}`} className="font-display text-2xl font-extrabold uppercase tracking-wide">
-            {title}
-          </h2>
-          <p className="max-w-2xl text-sm text-ink-soft">{lead}</p>
-        </div>
-      </div>
-      <div className="mt-5">{children}</div>
+    <section id={id} aria-labelledby={id ? `${id}-h` : undefined} className={`scroll-mt-20 rounded-[1.75rem] bg-white p-5 shadow-sm ${className}`}>
+      <h2 id={id ? `${id}-h` : undefined} className="font-display text-xl font-extrabold">
+        {title}
+      </h2>
+      {lead && <p className="mt-0.5 text-sm text-ink-soft">{lead}</p>}
+      <div className="mt-4">{children}</div>
     </section>
+  );
+}
+
+/** GoDash-style tracker: done steps are filled circles joined by dotted lines. */
+function Tracker({ steps }: { steps: { label: string; done: boolean }[] }) {
+  return (
+    <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:flex-nowrap sm:gap-2 sm:text-sm">
+      {steps.map((st, i) => (
+        <li key={st.label} className="flex items-center gap-2 sm:flex-1 sm:last:flex-none">
+          <span className="flex shrink-0 items-center gap-2">
+            <span
+              aria-hidden
+              className={`grid size-6 place-items-center rounded-full text-[11px] font-bold ${st.done ? "bg-lime text-ink" : "border-2 border-white/40 text-transparent"}`}
+            >
+              ✓
+            </span>
+            <span className={st.done ? "text-white" : "text-white/55"}>
+              {st.label}
+              <span className="sr-only">{st.done ? " (done)" : " (to do)"}</span>
+            </span>
+          </span>
+          {i < steps.length - 1 && <span aria-hidden className="hidden h-0 min-w-4 flex-1 border-t-2 border-dotted border-white/30 sm:block" />}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -76,78 +94,134 @@ async function OrdersContent() {
   const worst = Math.max(...binned.map((b) => b.wasteRate), 0.01);
   const changed = [...forecast].sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 
+  const moving = changed.filter((f) => Math.abs(f.change) >= 0.05 || f.rotate);
+  const steady = changed.filter((f) => !moving.includes(f));
+  const amountChanges = moving.filter((f) => Math.abs(f.change) >= 0.05);
+  const anySent = initial.some((o) => o.status === "accepted");
+  const monday = nextWeek.toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short" });
+  const supList = sups.map((s) => ({ id: s.id, name: s.name }));
+
+  const row = (f: (typeof changed)[number]) => {
+    const chip = f.rotate && Math.abs(f.change) < 0.05 ? { text: "same amount · use oldest first", cls: "bg-[#fff1c7] text-[#8a5a00]" } : changeChip(f.change);
+    return (
+      <li key={f.ingredientId} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 border-b border-steel-dark/60 py-3 last:border-0 sm:grid-cols-[10rem_1fr_auto]">
+        <span className="font-semibold">{f.name}</span>
+        <span className="row-start-2 text-xs text-ink-soft sm:row-start-auto sm:text-sm">{f.reasons.join(" · ")}</span>
+        <span className="row-span-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 justify-self-end sm:row-span-1">
+          <span className="font-mono text-sm text-ink-soft line-through decoration-ink-soft/40">{fmtQty(f.usualKg, f.unit)}</span>
+          <span aria-hidden className="text-ink-soft">→</span>
+          <span className="font-mono text-base font-bold">{fmtQty(f.nextKg, f.unit)}</span>
+          <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${chip.cls}`}>{chip.text}</span>
+        </span>
+      </li>
+    );
+  };
+
   return (
     <>
       <KitchenNav restaurant={rest.name} active="/orders" badgeHref={`/badge/${rest.slug}`} />
-      <main className="mx-auto max-w-5xl px-5 py-8">
-        <h1 className="font-display text-4xl font-extrabold uppercase">Supplier orders</h1>
-        <p className="mt-1 max-w-2xl text-ink-soft">
-          Your past month of orders, what the bin camera saw go to waste, and next week&apos;s order worked out from both, ready to send
-          to your distributor on WhatsApp.
-        </p>
-
-        <Step n={1} title="Past orders" lead="Last 4 weeks of deliveries. Add more from a WhatsApp chat with your distributor or a Makro ticket.">
-          <WhatsappChat suppliers={sups.map((s) => ({ id: s.id, name: s.name }))} />
-          <PastOrders suppliers={sups.map((s) => ({ id: s.id, name: s.name }))} past={past} />
-        </Step>
-
-        <Step n={2} title="Bin camera" lead="What went in the bin over the same 4 weeks, as a share of what you bought.">
-          {binned.length ? (
-            <ul className="ticket space-y-2 rounded-md px-5 py-4">
-              {binned.map((b) => (
-                <li key={b.ingredientId} className="grid grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[9rem_1fr_11rem]">
-                  <span className="font-medium">{b.name}</span>
-                  <span className="h-3 overflow-hidden rounded-full bg-steel" aria-hidden>
-                    <span
-                      className={`block h-full rounded-full ${b.wasteRate >= 0.15 ? "bg-tomato" : "bg-basil"}`}
-                      style={{ width: `${Math.max(4, (b.wasteRate / worst) * 100)}%` }}
-                    />
-                  </span>
-                  <span className="col-start-2 font-mono text-xs text-ink-soft sm:col-start-auto sm:text-right">
-                    {Math.round(b.wasteRate * 100)}% binned · {fmtQty(Math.round(b.wastedKg * 10) / 10, b.unit)} · {fmtEur(b.eur)}
+      <main className="mx-auto max-w-[90rem] px-4 py-6 lg:px-6">
+        {/* the one thing to do on this page */}
+        <section aria-label="Next order" className="rounded-[2rem] bg-ink p-6 text-white lg:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-6">
+            <div>
+              <p className="text-sm text-white/60">Next order · arrives {monday}</p>
+              <h1 className="mt-1 font-display text-4xl font-extrabold lg:text-5xl">
+                {amountChanges.length ? `${amountChanges.length} product${amountChanges.length > 1 ? "s" : ""} change` : "Same as usual"}
+              </h1>
+              <p className="mt-2 max-w-xl text-white/70">
+                Worked out from your last 4 weeks of orders and what the bin camera saw thrown away.
+              </p>
+            </div>
+            <a
+              href="#send"
+              className="rounded-full bg-lime px-7 py-3.5 font-display text-lg font-black uppercase tracking-wide text-ink shadow hover:brightness-95"
+            >
+              {initial.length ? "Review & send →" : "Make the order →"}
+            </a>
+          </div>
+          {moving.length > 0 && (
+            <ul className="mt-6 flex flex-wrap gap-2">
+              {amountChanges.slice(0, 5).map((f) => (
+                <li key={f.ingredientId} className="rounded-full bg-white/10 px-3.5 py-1.5 text-sm">
+                  {f.name}{" "}
+                  <span className={f.change < 0 ? "font-semibold text-lime" : "font-semibold text-[#ffb3a3]"}>
+                    {fmtQty(f.usualKg, f.unit)} → {fmtQty(f.nextKg, f.unit)}
                   </span>
                 </li>
               ))}
+              {moving
+                .filter((f) => f.rotate)
+                .map((f) => (
+                  <li key={`rot-${f.ingredientId}`} className="rounded-full bg-[#fff1c7] px-3.5 py-1.5 text-sm text-[#5c3b00]">
+                    {f.name}: use the oldest box first
+                  </li>
+                ))}
             </ul>
-          ) : (
-            <p className="text-sm text-ink-soft">Nothing logged yet. Throws recorded on the bin camera show up here.</p>
           )}
-        </Step>
-
-        <Step n={3} title="Prediction" lead="Next week = what you really used lately (bought − binned), plus a little extra where you ran out, in whole packs.">
-          <div className="ticket overflow-x-auto rounded-md px-5 py-3">
-            <table className="w-full min-w-[36rem] text-sm">
-              <thead className="text-left text-xs uppercase tracking-wider text-ink-soft">
-                <tr>
-                  <th className="py-2 font-medium">Product</th>
-                  <th className="py-2 text-right font-medium">Usual / week</th>
-                  <th className="py-2 text-right font-medium">Next week</th>
-                  <th className="py-2 pl-4 font-medium">Why</th>
-                </tr>
-              </thead>
-              <tbody>
-                {changed.map((f) => {
-                  const chip = changeChip(f.change);
-                  return (
-                    <tr key={f.ingredientId} className="border-t border-dashed border-steel-dark/70 align-top">
-                      <td className="py-2 font-medium">{f.name}</td>
-                      <td className="py-2 text-right font-mono">{fmtQty(f.usualKg, f.unit)}</td>
-                      <td className="py-2 text-right">
-                        <span className="font-mono font-semibold">{fmtQty(f.nextKg, f.unit)}</span>
-                        <span className={`ml-2 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${chip.cls}`}>{chip.text}</span>
-                      </td>
-                      <td className="py-2 pl-4 text-ink-soft">{f.reasons.join(" · ")}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="mt-7 rounded-2xl bg-white/5 px-4 py-3">
+            <Tracker
+              steps={[
+                { label: "Past orders", done: past.length > 0 },
+                { label: "Bin camera", done: binned.length > 0 },
+                { label: "Prediction", done: forecast.length > 0 },
+                { label: "Sent to supplier", done: anySent },
+              ]}
+            />
           </div>
-        </Step>
+        </section>
 
-        <Step n={4} title="New order" lead="One order per distributor for next Monday. Check it, then send it on WhatsApp.">
-          <OrderPanel restaurantName={rest.name} initial={initial} whatsappApi={!!(whatsappConfig().token && whatsappConfig().phoneNumberId)} />
-        </Step>
+        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-6">
+            <Card title="What changes and why" lead="Next week = what you really used lately (bought − binned), a little extra where you ran out, in whole packs.">
+              {moving.length ? <ul>{moving.map(row)}</ul> : <p className="text-sm text-ink-soft">Nothing changes this week.</p>}
+              {steady.length > 0 && (
+                <details className="group mt-2">
+                  <summary className="cursor-pointer list-none rounded-full bg-row px-4 py-2 text-sm font-medium text-ink-soft hover:text-ink">
+                    <span className="group-open:hidden">▸ Show {steady.length} products that stay the same</span>
+                    <span className="hidden group-open:inline">▾ Hide the ones that stay the same</span>
+                  </summary>
+                  <ul className="mt-1">{steady.map(row)}</ul>
+                </details>
+              )}
+            </Card>
+
+            <Card id="send" title="Orders to send" lead={`One order per distributor for ${monday}. Check it, then send it on WhatsApp.`}>
+              <OrderPanel restaurantName={rest.name} initial={initial} whatsappApi={!!(whatsappConfig().token && whatsappConfig().phoneNumberId)} />
+            </Card>
+          </div>
+
+          <div className="min-w-0 space-y-6">
+            <WhatsappChat suppliers={supList} />
+
+            <Card title="Thrown away, last 4 weeks" lead="As a share of what you bought.">
+              {binned.length ? (
+                <ul className="space-y-3">
+                  {binned.map((b) => (
+                    <li key={b.ingredientId} className="text-sm">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="font-medium">{b.name}</span>
+                        <span className="font-mono text-xs text-ink-soft">
+                          {Math.round(b.wasteRate * 100)}% · {fmtQty(Math.round(b.wastedKg * 10) / 10, b.unit)} · {fmtEur(b.eur)}
+                        </span>
+                      </div>
+                      <span className="mt-1 block h-2.5 overflow-hidden rounded-full bg-steel" aria-hidden>
+                        <span
+                          className={`block h-full rounded-full ${b.wasteRate >= 0.15 ? "bg-tomato" : "bg-basil"}`}
+                          style={{ width: `${Math.max(4, (b.wasteRate / worst) * 100)}%` }}
+                        />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-soft">Nothing logged yet. Throws recorded on the bin camera show up here.</p>
+              )}
+            </Card>
+
+            <PastOrders suppliers={supList} past={past} />
+          </div>
+        </div>
       </main>
     </>
   );

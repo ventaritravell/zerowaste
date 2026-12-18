@@ -13,7 +13,7 @@ async function BinPageContent() {
   return (
     <>
       <KitchenNav restaurant={data.restaurant.name} active="/bin" badgeHref={`/badge/${data.restaurant.slug}`} />
-      <main className="mx-auto max-w-6xl px-5 py-6">
+      <main>
         <BinCamera catalog={data.catalog} startTotal={data.current.wastedCost} />
       </main>
     </>

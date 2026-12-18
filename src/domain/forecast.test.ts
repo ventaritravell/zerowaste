@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forecastLine, orderMessage, whatsappLink, type ForecastInput } from "./forecast";
+import { forecastLine, isOldBatchSpoil, orderMessage, ranOutDays, whatsappLink, type ForecastInput } from "./forecast";
 
 const base = (weeks: ForecastInput["weeks"], over: Partial<ForecastInput> = {}): ForecastInput => ({
   ingredientId: 1,
@@ -54,6 +54,58 @@ describe("forecastLine", () => {
   it("never orders a negative amount when more was logged than bought", () => {
     const l = forecastLine(base([w(2, 3), w(2, 3), w(2, 3), w(2, 3)]))!;
     expect(l.nextKg).toBe(0);
+  });
+});
+
+describe("an older batch left to spoil", () => {
+  // Mon 7 Dec and Thu 10 Dec 2026, 08:00 Madrid
+  const mon = new Date("2026-12-07T07:00:00Z");
+  const thu = new Date("2026-12-10T07:00:00Z");
+
+  it("is spoiled food thrown out soon after a newer batch came in a few days after the older one", () => {
+    expect(isOldBatchSpoil(new Date("2026-12-11T20:00:00Z"), [mon, thu])).toBe(true);
+  });
+
+  it("is not food from a once-a-week delivery, which means too much was bought", () => {
+    const lastMon = new Date("2026-11-30T07:00:00Z");
+    expect(isOldBatchSpoil(new Date("2026-12-08T20:00:00Z"), [lastMon, mon])).toBe(false);
+  });
+
+  it("is not food thrown out before the newer batch arrived", () => {
+    expect(isOldBatchSpoil(new Date("2026-12-09T20:00:00Z"), [mon, thu])).toBe(false);
+  });
+
+  it("keeps the order and says to rotate stock instead of cutting", () => {
+    const weeks = [1, 2, 3, 4].map(() => ({ bought: 6, wasted: 3, deliveries: 2, oldBatchSpoiled: 2.4 }));
+    const l = forecastLine(base(weeks, { name: "Avocado", packSizeKg: 3 }))!;
+    expect(l.nextKg).toBe(6);
+    expect(l.reasons[0]).toMatch(/older batch spoiled.*first in, first out/);
+    // the same waste without the old-batch signal is a cut
+    const cut = forecastLine(base(weeks.map((x) => ({ ...x, oldBatchSpoiled: 0 })), { packSizeKg: 3 }))!;
+    expect(cut.nextKg).toBeLessThan(6);
+  });
+});
+
+describe("the days it ran out", () => {
+  const at = (iso: string, kg: number) => ({ at: new Date(iso), kg });
+  it("is the day before each small top-up, not the weekly order", () => {
+    const week = (d: number) => [
+      at(`2026-12-${String(d).padStart(2, "0")}T07:00:00Z`, 12), // Mon order
+      at(`2026-12-${String(d + 1).padStart(2, "0")}T08:00:00Z`, 3), // Tue top-up → ran out Mon
+      at(`2026-12-${String(d + 4).padStart(2, "0")}T08:00:00Z`, 3), // Fri top-up → ran out Thu
+    ];
+    expect(ranOutDays([[at("2026-11-30T07:00:00Z", 12)], week(7), week(14)])).toEqual(["Mon", "Thu"]);
+  });
+
+  it("names them in the reason", () => {
+    const l = forecastLine(base([w(12, 0, 1), w(18, 0, 3), w(18, 0, 3), w(18, 0, 3)], { unit: "L", packSizeKg: 6, ranOutDays: ["Mon", "Thu"] }))!;
+    expect(l.reasons[0]).toBe("Ran out on Mon and Thu: you re-ordered mid-week 6 times");
+  });
+
+  it("does not show a usage trend that points against the order", () => {
+    const l = forecastLine(base([w(15, 7), w(15, 7), w(15, 4.5), w(15, 4.5)], { packSizeKg: 3 }))!;
+    expect(l.nextKg).toBeLessThan(15);
+    expect(l.reasons.join(" ")).not.toMatch(/more in the last 2 weeks/);
   });
 });
 

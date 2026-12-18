@@ -1,4 +1,5 @@
 import { fmtAmount, fmtEur } from "@/domain/format";
+import { foodIcon } from "@/domain/foodIcon";
 
 export type LogEntry = {
   id: number;
@@ -21,7 +22,7 @@ const sourceLabel = (e: LogEntry) =>
 /** Recent throws, listed like a statement: what went in the bin and what it cost. */
 export function BinLog({ entries, title = "Bin log" }: { entries: LogEntry[]; title?: string }) {
   return (
-    <section className="ticket px-5 pt-5 text-sm" aria-label={title}>
+    <section className="rounded-[1.75rem] bg-white p-5 text-sm shadow-sm" aria-label={title}>
       <div className="flex items-baseline justify-between">
         <h2 className="font-display text-xl font-extrabold">{title}</h2>
         <span className="text-xs font-medium text-ink-soft">newest first</span>
@@ -32,8 +33,8 @@ export function BinLog({ entries, title = "Bin log" }: { entries: LogEntry[]; ti
         <ul className="mt-3 space-y-2">
           {entries.map((e) => (
             <li key={e.id} className="print-in flex items-center gap-3 rounded-2xl bg-row px-3 py-2.5">
-              <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-ink font-display font-black text-lime">
-                {e.label.charAt(0)}
+              <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-2xl bg-white text-xl">
+                {foodIcon(e.label)}
               </span>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate font-semibold">

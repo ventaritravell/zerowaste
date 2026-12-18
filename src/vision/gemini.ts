@@ -14,12 +14,14 @@ import type { GenerateContentConfig, GenerateContentParameters, Part } from "@go
 const DetectionSchema = z.object({
   item: z.string().min(1),
   category: z.string(),
-  /** Pieces in the shot (may be a fraction: half a mango = 0.5), or how full a carton/glass is. */
+  /** Pieces in the shot (may be a fraction: half a mango = 0.5), or whole cartons / tubs / bottles. */
   count: z.number().positive().max(200).optional(),
   /** One whole piece, or the full container in L. */
   unit_weight_kg: z.number().positive().max(25).optional(),
   estimated_weight_kg: z.number().positive().max(50).optional(),
   hand_visible: z.boolean().optional(),
+  /** Gone off (brown, mouldy, slimy), not just leftovers: tells "let it spoil" from "bought too much". */
+  spoiled: z.boolean().optional(),
   confidence: z.number().min(0).max(1),
 });
 
@@ -34,7 +36,7 @@ function toDetection(d: z.infer<typeof DetectionSchema>): Detection | null {
   const kg = d.count && d.unit_weight_kg ? d.count * d.unit_weight_kg : d.estimated_weight_kg;
   if (!kg || kg > 50) return null;
   const confidence = d.hand_visible === false ? Math.min(d.confidence, NO_HAND_CONFIDENCE) : d.confidence;
-  return { item: d.item, category: d.category, estimated_weight_kg: Math.round(kg * 1000) / 1000, confidence };
+  return { item: d.item, category: d.category, estimated_weight_kg: Math.round(kg * 1000) / 1000, confidence, spoiled: d.spoiled === true };
 }
 
 /** Parses the model's JSON reply; invalid entries are dropped, invalid JSON yields []. */
@@ -66,12 +68,13 @@ const RESPONSE_SCHEMA = {
           item: { type: "string" },
           category: { type: "string" },
           hand_visible: { type: "boolean" },
+          spoiled: { type: "boolean" },
           count: { type: "number" },
           unit_weight_kg: { type: "number" },
           estimated_weight_kg: { type: "number" },
           confidence: { type: "number" },
         },
-        required: ["item", "category", "hand_visible", "count", "unit_weight_kg", "estimated_weight_kg", "confidence"],
+        required: ["item", "category", "hand_visible", "spoiled", "count", "unit_weight_kg", "estimated_weight_kg", "confidence"],
       },
     },
   },
@@ -85,7 +88,8 @@ export function detectPrompt(catalog: string[]) {
     "List each distinct food item being discarded. Use a catalog name only when the item really is that ingredient; otherwise give its own short plain name (never a catalog item that merely looks similar).",
     "Weigh it with the hand as a ruler: an adult palm is about 8.5 cm wide and a hand is about 18 cm from wrist to fingertip. Compare the food's size to the hand before you estimate.",
     "count: how many pieces (fractions allowed: half a mango = 0.5, a handful of 12 strawberries = 12). unit_weight_kg: what ONE such piece weighs at the size you see (a banana ≈ 0.12, a strawberry ≈ 0.015, a blueberry ≈ 0.002, a mango ≈ 0.3, a pineapple ≈ 1.2, an orange ≈ 0.2, an apple ≈ 0.18, an avocado ≈ 0.2, a handful of spinach ≈ 0.03). Scale it up or down if the piece is bigger or smaller than usual next to the hand.",
-    "Milk, plant milk, yogurt or juice: unit_weight_kg is the full container in litres or kg (a carton is usually 1 L, a yogurt tub 0.5 kg, a glass 0.25 L) and count is how full it is (a third full = 0.33).",
+    "Milk, plant milk, yogurt or juice: count whole containers only, never how full they look. A carton going in the bin counts as a full carton. count = number of cartons, tubs or bottles; unit_weight_kg = one full container (a milk carton 1 L, a yogurt tub 0.5 kg, a juice bottle 1 L).",
+    "spoiled: true when the food has gone off (brown or black patches, mould, very soft or collapsing, slimy or wilted leaves, an expired carton); false for food that still looks fine, peels, pits and leftovers.",
     "estimated_weight_kg is count × unit_weight_kg. hand_visible says whether a hand is in the photo to size things against.",
     "confidence is 0–1: how sure you are about the item AND the amount.",
     "Ignore the bin, bags and non-food, and never list the hand itself. If no food is visible, return an empty items array.",

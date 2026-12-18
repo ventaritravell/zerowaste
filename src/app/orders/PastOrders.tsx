@@ -95,24 +95,25 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
     router.refresh();
   }
 
-  const shown = showAll ? past : past.slice(0, 6);
+  const shown = showAll ? past : past.slice(0, 3);
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-3">
+    <section aria-labelledby="past-h" className="rounded-[1.75rem] bg-white p-5 shadow-sm">
+      <h2 id="past-h" className="font-display text-xl font-extrabold">Past orders</h2>
+      <p className="mt-0.5 text-sm text-ink-soft">Last 4 weeks. Add more from a WhatsApp chat export or a photo / PDF of a Makro ticket.</p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          className="rounded-full bg-ink px-5 py-2.5 font-display text-lg font-bold uppercase tracking-wide text-white hover:bg-ink/90"
+          className="rounded-full border border-ink px-4 py-2 text-sm font-semibold hover:bg-ink hover:text-white"
         >
           {open ? "Close import" : "Import past orders"}
         </button>
-        <span className="text-sm text-ink-soft">From a WhatsApp chat export or a photo / PDF of a Makro ticket.</span>
       </div>
       {note && <p className={`mt-3 text-sm ${note.ok ? "text-basil" : "text-tomato"}`}>{note.text}</p>}
 
       {open && (
-        <div className="ticket mt-4 rounded-md px-5 py-5">
+        <div className="mt-4 rounded-2xl bg-row p-4">
           <div className="flex flex-wrap items-end gap-4">
             <label className="text-sm">
               <span className="block text-xs uppercase tracking-wider text-ink-soft">Distributor</span>
@@ -229,9 +230,9 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
         </div>
       )}
 
-      <ul className="mt-5 grid gap-3 sm:grid-cols-2">
+      <ul className="mt-4 space-y-2">
         {shown.map((p) => (
-          <li key={`${p.deliveredAt}-${p.supplier}-${p.source}`} className="ticket rounded-md px-4 py-3">
+          <li key={`${p.deliveredAt}-${p.supplier}-${p.source}`} className="rounded-2xl bg-row px-4 py-3">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-medium">{p.supplier}</span>
               <span className="font-mono text-xs text-ink-soft">
@@ -242,12 +243,12 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
           </li>
         ))}
       </ul>
-      {past.length > 6 && (
+      {past.length > 3 && (
         <button onClick={() => setShowAll((s) => !s)} className="mt-3 text-sm font-medium underline underline-offset-4">
           {showAll ? "Show fewer" : `Show all ${past.length} deliveries`}
         </button>
       )}
       {!past.length && <p className="mt-4 text-sm text-ink-soft">No deliveries in the last 4 weeks yet. Import your past orders to start.</p>}
-    </div>
+    </section>
   );
 }

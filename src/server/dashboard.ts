@@ -6,7 +6,74 @@ import {
   getRecentLogs,
   getWeekSeries,
 } from "@/db/queries";
-import { shiftWeek } from "@/domain/week";
+import { atWeekTime, shiftWeek } from "@/domain/week";
+import { and, eq, gte, lte } from "drizzle-orm";
+import { deliveries, wasteLogs } from "@/db/schema";
+import { getForecast } from "@/db/queries";
+import { isOldBatchSpoil } from "@/domain/forecast";
+import { isTooMuch, moneyByDay, pantryLine, ripeSchedule } from "@/domain/pantry";
+
+const DAY = 86_400_000;
+
+/** The last 7 days (ending today, Madrid days), stock per box, what ripens when, and what's running out or piling up. */
+async function getKitchenToday(db: Db, restaurantId: number, catalog: Awaited<ReturnType<typeof restaurantIngredients>>, now: Date) {
+  const from = new Date(now.getTime() - 21 * DAY);
+  const [forecast, dels, logs] = await Promise.all([
+    getForecast(db, restaurantId, now),
+    db
+      .select({ id: deliveries.ingredientId, at: deliveries.deliveredAt, kg: deliveries.kg })
+      .from(deliveries)
+      .where(and(eq(deliveries.restaurantId, restaurantId), gte(deliveries.deliveredAt, from), lte(deliveries.deliveredAt, now))),
+    db
+      .select({ id: wasteLogs.ingredientId, at: wasteLogs.loggedAt, kg: wasteLogs.kg, cost: wasteLogs.cost, spoiled: wasteLogs.spoiled })
+      .from(wasteLogs)
+      .where(and(eq(wasteLogs.restaurantId, restaurantId), gte(wasteLogs.loggedAt, from), lte(wasteLogs.loggedAt, now))),
+  ]);
+  const byId = new Map(forecast.map((f) => [f.ingredientId, f]));
+  const delsOf = (id: number) => dels.filter((d) => d.id === id);
+
+  const pantry = catalog.map((c) => {
+    const f = byId.get(c.id);
+    const line = pantryLine(
+      {
+        ingredientId: c.id,
+        name: c.name,
+        category: c.category,
+        unit: c.unit,
+        dailyUse: f ? f.paceKg / 7 : 0,
+        ripeAfterDays: c.ripeAfterDays,
+        keepsDays: c.keepsDays,
+        deliveries: delsOf(c.id).map((d) => ({ at: d.at, kg: d.kg })),
+        waste: logs.filter((l) => l.id === c.id).map((l) => ({ at: l.at, kg: l.kg })),
+      },
+      now,
+    );
+    return { ...line, ripeAfterDays: c.ripeAfterDays, rotate: f?.rotate ?? false };
+  });
+
+  // the last 7 Madrid days, today last
+  const weekStart = shiftWeek(now, 0);
+  const todayIdx = Math.floor((now.getTime() - weekStart.getTime()) / DAY);
+  const start = atWeekTime(weekStart, todayIdx - 6, 0);
+  const fixable = new Set(forecast.filter((f) => f.nextKg < f.usualKg - 1e-9).map((f) => f.ingredientId));
+  const days = moneyByDay(
+    logs.map((l) => ({
+      at: l.at,
+      cost: l.cost,
+      ingredientId: l.id,
+      oldBatch: l.spoiled && l.id !== null && isOldBatchSpoil(l.at, delsOf(l.id).map((d) => d.at)),
+    })),
+    start,
+    fixable,
+  );
+
+  return {
+    days: days.map((d) => ({ ...d, day: d.day.toISOString() })),
+    runningOut: pantry.filter((p) => p.runningOut).sort((a, b) => a.daysLeft - b.daysLeft),
+    tooMuch: pantry.filter(isTooMuch).sort((a, b) => b.excess - a.excess),
+    ripe: ripeSchedule(pantry, now),
+  };
+}
 import { currentRestaurant, restaurantIngredients } from "./restaurant";
 
 export async function getDashboardData(db: Db, now = new Date()) {
@@ -21,6 +88,7 @@ export async function getDashboardData(db: Db, now = new Date()) {
     restaurantIngredients(db, rest.id),
   ]);
   const current = series[series.length - 1];
+  const today = await getKitchenToday(db, rest.id, catalog, now);
   return {
     restaurant: rest,
     series,
@@ -30,6 +98,7 @@ export async function getDashboardData(db: Db, now = new Date()) {
     recent: recent.map((r) => ({ ...r, loggedAt: r.loggedAt.toISOString() })),
     perIngredient: perIngredient.filter((r) => r.wastedCost > 0).sort((a, b) => b.wastedCost - a.wastedCost),
     catalog: catalog.map((c) => ({ id: c.id, name: c.name, pricePerKg: c.pricePerKg, unit: c.unit })),
+    today,
   };
 }
 

@@ -18,6 +18,7 @@ export type DetectedItem = {
   confidence: number;
   ingredientId: number | null;
   needsReview: boolean;
+  spoiled: boolean;
 };
 
 const stripDataUrl = (s: string) => s.replace(/^data:image\/\w+;base64,/, "");
@@ -60,6 +61,7 @@ export async function detectHandler(req: Request, deps: { db: Db; provider: Visi
         source: "vision",
         predictedLabel: d.item,
         predictedKg: kg,
+        spoiled: d.spoiled === true,
         thumbnail: parsed.data.thumbnail ?? null,
       })
       .returning({ id: wasteLogs.id });
@@ -71,6 +73,7 @@ export async function detectHandler(req: Request, deps: { db: Db; provider: Visi
       confidence: d.confidence,
       ingredientId: ing?.id ?? null,
       needsReview: d.confidence < CONFIDENCE_THRESHOLD || !ing,
+      spoiled: d.spoiled === true,
     });
   }
   return Response.json({ items });

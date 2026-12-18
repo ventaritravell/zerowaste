@@ -43,12 +43,12 @@ export function OrderPanel({ restaurantName, initial, whatsappApi = false }: { r
   const totalSaved = orders.reduce((s, o) => s + o.lines.reduce((t, l) => t + l.savedKg, 0), 0);
 
   return (
-    <div className="mt-6">
+    <div>
       <div className="flex flex-wrap items-center gap-4">
         <button
           onClick={generate}
           disabled={busy}
-          className="rounded-full bg-ink px-5 py-3 font-display text-xl font-bold uppercase tracking-wide text-white hover:bg-ink/90 disabled:opacity-50"
+          className="rounded-full bg-ink px-6 py-3 font-display text-lg font-black uppercase tracking-wide text-lime hover:bg-ink/90 disabled:opacity-50"
         >
           {busy ? "Working it out…" : orders.length ? "Work it out again" : "Make next week's order"}
         </button>
@@ -60,7 +60,7 @@ export function OrderPanel({ restaurantName, initial, whatsappApi = false }: { r
       </div>
       {error && <p className="mt-3 text-sm text-tomato">{error}</p>}
 
-      <div className="mt-8 space-y-10">
+      <div className="mt-5 space-y-5">
         {orders.map((o) => (
           <OrderCard key={o.id} order={o} restaurantName={restaurantName} whatsappApi={whatsappApi} onAccept={() => accept(o.id)} />
         ))}
@@ -129,10 +129,10 @@ function OrderCard({ order, restaurantName, whatsappApi, onAccept }: { order: Or
   }
 
   return (
-    <article className="ticket print-in rounded-t-md px-6 pt-5" aria-label={`Order for ${order.supplier.name}`}>
+    <article className="print-in rounded-[1.5rem] border border-steel-dark/70 bg-white p-5" aria-label={`Order for ${order.supplier.name}`}>
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h2 className="font-display text-2xl font-bold uppercase tracking-wide">{order.supplier.name}</h2>
+          <h3 className="font-display text-xl font-extrabold">{order.supplier.name}</h3>
           <p className="font-mono text-xs text-ink-soft">
             for delivery {mondayLabel(order.weekStart)} · {savedPhone ? `WhatsApp ${savedPhone}` : order.supplier.email}
           </p>
@@ -148,7 +148,7 @@ function OrderCard({ order, restaurantName, whatsappApi, onAccept }: { order: Or
 
       <table className="mt-4 w-full text-sm">
         <thead className="text-left text-xs uppercase tracking-wider text-ink-soft">
-          <tr className="ticket-rule">
+          <tr>
             <th className="py-2 font-medium">Product</th>
             <th className="py-2 text-right font-medium">Usual / week</th>
             <th className="py-2 text-right font-medium">Order</th>
@@ -180,8 +180,10 @@ function OrderCard({ order, restaurantName, whatsappApi, onAccept }: { order: Or
       </table>
 
       <div className="mt-4 rounded-2xl bg-row p-3 text-sm">
-        <p className="font-medium">WhatsApp message</p>
-        <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-relaxed text-ink">{message}</pre>
+        <details>
+          <summary className="cursor-pointer font-medium">See the WhatsApp message</summary>
+          <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-relaxed text-ink">{message}</pre>
+        </details>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <label htmlFor={`phone-${order.id}`} className="text-xs text-ink-soft">
             {order.supplier.name}&apos;s WhatsApp
@@ -218,7 +220,7 @@ function OrderCard({ order, restaurantName, whatsappApi, onAccept }: { order: Or
           <button
             onClick={sendOnWhatsapp}
             disabled={sending}
-            className="rounded-full bg-[#25D366] px-4 py-1.5 font-semibold text-ink hover:brightness-95 disabled:opacity-60"
+            className="rounded-full bg-[#25D366] px-5 py-2 font-semibold text-ink hover:brightness-95 disabled:opacity-60"
           >
             {sending ? "Sending…" : "Send on WhatsApp"}
           </button>
@@ -242,7 +244,7 @@ function OrderCard({ order, restaurantName, whatsappApi, onAccept }: { order: Or
         </button>
         {sendNote && <p className={`w-full text-xs ${sendNote.ok ? "text-basil" : "text-tomato"}`}>{sendNote.text}</p>}
         {order.status === "draft" && (
-          <button onClick={onAccept} className="ml-auto rounded-full bg-lime px-5 py-1.5 font-semibold text-ink hover:brightness-95">
+          <button onClick={onAccept} className="ml-auto rounded-full bg-lime px-5 py-2 font-semibold text-ink hover:brightness-95">
             Accept order
           </button>
         )}

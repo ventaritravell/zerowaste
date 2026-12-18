@@ -3,6 +3,8 @@ export type Detection = {
   category: string;
   estimated_weight_kg: number;
   confidence: number;
+  /** The food had gone off before it was thrown out. */
+  spoiled?: boolean;
 };
 
 /** A food item and where it is: box is [ymin, xmin, ymax, xmax] on a 0–1000 grid. */

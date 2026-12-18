@@ -16,46 +16,55 @@ type SeedIngredient = {
   unit?: "kg" | "L";
   /** kg per week offset when it isn't the same every week */
   weekly?: Record<number, number>;
-  /** extra mid-week (Wednesday) deliveries: the kitchen ran out */
-  topUp?: { kg: number; weeks: number[] };
+  /** extra mid-week deliveries (day 0 = Monday, 8:00): the shop ran out the day before */
+  topUp?: { kg: number; days: number[]; weeks: number[] };
+  /** split the week's amount over these delivery days instead of one Monday drop */
+  deliveryDays?: number[];
+  /** what's thrown out has gone off (brown bananas, mouldy avocados) */
+  spoils?: boolean;
+  /** this share of every week's delivery goes in the bin, whatever the rest of the shop does */
+  steadyWaste?: number;
+  /** [days after delivery until ripe, days it then stays good in the fridge] */
+  ripe: [number, number];
 };
 
 const CATALOG: SeedIngredient[] = [
-  // The monthly-prediction story: bananas keep ending up in the bin, oat milk keeps running out.
-  { name: "Bananas", aliases: ["banana", "platano", "platanos", "plátano", "plátanos"], category: "fruit", pricePerKg: 1.6, packSizeKg: 3, supplier: "produce", weeklyKg: 15, wasteWeight: 4.0 },
-  { name: "Strawberries", aliases: ["strawberry", "fresa", "fresas", "fresón", "fresones"], category: "fruit", pricePerKg: 5.5, packSizeKg: 2, supplier: "produce", weeklyKg: 10, wasteWeight: 1.8 },
-  { name: "Mango", aliases: ["mangos", "mangoes", "mango slices"], category: "fruit", pricePerKg: 3.8, packSizeKg: 4, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0 },
-  { name: "Pineapple", aliases: ["pineapples", "piña", "pina", "ananas"], category: "fruit", pricePerKg: 1.9, packSizeKg: 6, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0 },
-  { name: "Blueberries", aliases: ["blueberry", "arándanos", "arandanos", "berries"], category: "fruit", pricePerKg: 12.0, packSizeKg: 1, supplier: "produce", weeklyKg: 3, wasteWeight: 0.8 },
-  { name: "Oranges", aliases: ["orange", "naranja", "naranjas", "orange peel"], category: "fruit", pricePerKg: 1.3, packSizeKg: 10, supplier: "produce", weeklyKg: 30, wasteWeight: 0.6 },
-  { name: "Apples", aliases: ["apple", "manzana", "manzanas"], category: "fruit", pricePerKg: 1.8, packSizeKg: 5, supplier: "produce", weeklyKg: 10, wasteWeight: 0.5 },
-  { name: "Avocado", aliases: ["avocados", "aguacate", "aguacates"], category: "fruit", pricePerKg: 5.0, packSizeKg: 2, supplier: "produce", weeklyKg: 6, wasteWeight: 1.4 },
-  { name: "Spinach", aliases: ["espinacas", "espinaca", "baby spinach", "greens", "leaves"], category: "greens", pricePerKg: 4.0, packSizeKg: 1, supplier: "produce", weeklyKg: 4, wasteWeight: 1.6 },
-  { name: "Whole milk", aliases: ["milk", "leche", "leche entera", "cow milk"], category: "milk", pricePerKg: 1.0, packSizeKg: 6, supplier: "market", weeklyKg: 12, wasteWeight: 0.3, unit: "L" },
+  // The month's story:
+  // - bananas: bought too many (few people order banana smoothies), so they go brown in the bin → order less
+  // - oat milk: busy on Mondays and Thursdays, runs out, emergency WhatsApp top-ups Tue & Fri → order more
+  // - avocados: amount is right, but Thursday's box gets opened before Monday's is finished, so Monday's
+  //   go bad → keep the amount, rotate the stock (first in, first out)
+  // - other milks: bought right, nothing thrown out
+  { name: "Bananas", aliases: ["banana", "platano", "platanos", "plátano", "plátanos"], category: "fruit", pricePerKg: 1.6, packSizeKg: 3, supplier: "produce", weeklyKg: 15, wasteWeight: 0, spoils: true, steadyWaste: 0.3, ripe: [2, 3] },
+  { name: "Strawberries", aliases: ["strawberry", "fresa", "fresas", "fresón", "fresones"], category: "fruit", pricePerKg: 5.5, packSizeKg: 2, supplier: "produce", weeklyKg: 10, wasteWeight: 1.8, ripe: [0, 7] },
+  { name: "Mango", aliases: ["mangos", "mangoes", "mango slices"], category: "fruit", pricePerKg: 3.8, packSizeKg: 4, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0, ripe: [2, 6] },
+  { name: "Pineapple", aliases: ["pineapples", "piña", "pina", "ananas"], category: "fruit", pricePerKg: 1.9, packSizeKg: 6, supplier: "produce", weeklyKg: 12, wasteWeight: 1.0, ripe: [2, 6] },
+  { name: "Blueberries", aliases: ["blueberry", "arándanos", "arandanos", "berries"], category: "fruit", pricePerKg: 12.0, packSizeKg: 1, supplier: "produce", weeklyKg: 3, wasteWeight: 0.8, ripe: [0, 10] },
+  { name: "Oranges", aliases: ["orange", "naranja", "naranjas", "orange peel"], category: "fruit", pricePerKg: 1.3, packSizeKg: 10, supplier: "produce", weeklyKg: 30, wasteWeight: 0.6, ripe: [0, 12] },
+  { name: "Apples", aliases: ["apple", "manzana", "manzanas"], category: "fruit", pricePerKg: 1.8, packSizeKg: 5, supplier: "produce", weeklyKg: 10, wasteWeight: 0.5, ripe: [0, 14] },
+  { name: "Avocado", aliases: ["avocados", "aguacate", "aguacates"], category: "fruit", pricePerKg: 5.0, packSizeKg: 3, supplier: "produce", weeklyKg: 6, wasteWeight: 2.2, deliveryDays: [0, 3], spoils: true, ripe: [3, 2] },
+  { name: "Spinach", aliases: ["espinacas", "espinaca", "baby spinach", "greens", "leaves"], category: "greens", pricePerKg: 4.0, packSizeKg: 1, supplier: "produce", weeklyKg: 4, wasteWeight: 1.6, ripe: [0, 7] },
+  { name: "Whole milk", aliases: ["milk", "leche", "leche entera", "cow milk"], category: "milk", pricePerKg: 1.0, packSizeKg: 6, supplier: "market", weeklyKg: 12, wasteWeight: 0, unit: "L", ripe: [0, 10] },
   {
     name: "Oat milk", aliases: ["oat drink", "leche de avena", "bebida de avena", "avena"], category: "milk", pricePerKg: 1.8, packSizeKg: 6, supplier: "market", weeklyKg: 12,
-    wasteWeight: 0.1, unit: "L", weekly: { [-3]: 12, [-2]: 12, [-1]: 18, [0]: 18 }, topUp: { kg: 6, weeks: [-3, -2, -1] },
+    wasteWeight: 0, unit: "L", topUp: { kg: 3, days: [1, 4], weeks: [-2, -1, 0] }, ripe: [0, 30],
   },
-  { name: "Almond milk", aliases: ["almond drink", "leche de almendras", "bebida de almendras"], category: "milk", pricePerKg: 2.2, packSizeKg: 6, supplier: "market", weeklyKg: 6, wasteWeight: 0.5, unit: "L" },
-  { name: "Greek yogurt", aliases: ["yogurt", "yoghurt", "yogur", "yogur griego"], category: "dairy", pricePerKg: 4.5, packSizeKg: 2, supplier: "market", weeklyKg: 8, wasteWeight: 0.7 },
+  { name: "Almond milk", aliases: ["almond drink", "leche de almendras", "bebida de almendras"], category: "milk", pricePerKg: 2.2, packSizeKg: 6, supplier: "market", weeklyKg: 6, wasteWeight: 0, unit: "L", ripe: [0, 30] },
+  { name: "Greek yogurt", aliases: ["yogurt", "yoghurt", "yogur", "yogur griego"], category: "dairy", pricePerKg: 4.5, packSizeKg: 2, supplier: "market", weeklyKg: 8, wasteWeight: 0.7, ripe: [0, 14] },
 ];
 
 /** € waste rate per past week: the kitchen's first week, then two weeks of improvement. */
-const PAST_RATES: Record<number, number> = { [-3]: 0.18, [-2]: 0.12, [-1]: 0.08 };
+const PAST_RATES: Record<number, number> = { [-4]: 0.18, [-3]: 0.18, [-2]: 0.12, [-1]: 0.08 };
 // deliveries come in whole supplier packs, same every week
-const PURCHASE_FACTOR: Record<number, number> = { [-3]: 1.0, [-2]: 1.0, [-1]: 1.0, [0]: 1.0 };
+const PURCHASE_FACTOR: Record<number, number> = { [-4]: 1.0, [-3]: 1.0, [-2]: 1.0, [-1]: 1.0, [0]: 1.0 };
 
 /** A few throws already this week (Mon–Thu): a smoothie bar bins handfuls, not crates. */
 const CURRENT_WEEK_LOGS: Array<{ name: string; kg: number; day: number; hour: number }> = [
-  { name: "Bananas", kg: 0.36, day: 0, hour: 18 },
   { name: "Strawberries", kg: 0.25, day: 0, hour: 19 },
   { name: "Spinach", kg: 0.12, day: 1, hour: 11 },
-  { name: "Avocado", kg: 0.4, day: 1, hour: 17 },
-  { name: "Whole milk", kg: 0.5, day: 1, hour: 19 },
-  { name: "Bananas", kg: 0.6, day: 1, hour: 18 },
+  { name: "Avocado", kg: 0.6, day: 3, hour: 20 }, // Monday's box, found brown when Thursday's was opened
   { name: "Mango", kg: 0.3, day: 2, hour: 16 },
   { name: "Greek yogurt", kg: 0.2, day: 2, hour: 19 },
-  { name: "Bananas", kg: 0.48, day: 3, hour: 17 },
   { name: "Strawberries", kg: 0.18, day: 3, hour: 18 },
 ];
 
@@ -92,26 +101,47 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
         pricePerKg: c.pricePerKg,
         packSizeKg: c.packSizeKg,
         unit: c.unit ?? "kg",
+        ripeAfterDays: c.ripe[0],
+        keepsDays: c.ripe[1],
       })),
     )
     .returning();
   const byName = new Map(ing.map((i) => [i.name, i]));
 
-  for (const offset of [-3, -2, -1, 0]) {
+  // five weeks, so the 4 rolling weeks the prediction reads are full whatever day it is
+  for (const offset of [-4, -3, -2, -1, 0]) {
     const start = shiftWeek(now, offset);
     const deliveredAt = atWeekTime(start, 0, 8);
     if (deliveredAt > now) continue;
     const kgOf = (c: SeedIngredient) => round1((c.weekly?.[offset] ?? c.weeklyKg) * PURCHASE_FACTOR[offset]);
-    const topUpAt = atWeekTime(start, 2, 9);
     const rows = CATALOG.flatMap((c) => {
       const ingredientId = byName.get(c.name)!.id;
-      const main = { restaurantId: rest.id, ingredientId, kg: kgOf(c), deliveredAt, source: "seed" as const };
-      const extra = c.topUp?.weeks.includes(offset) && topUpAt <= now
-        ? [{ restaurantId: rest.id, ingredientId, kg: c.topUp.kg, deliveredAt: topUpAt, source: "import" as const }]
+      const days = c.deliveryDays ?? [0];
+      const main = days
+        .map((d) => ({ restaurantId: rest.id, ingredientId, kg: round1(kgOf(c) / days.length), deliveredAt: atWeekTime(start, d, 8), source: "seed" as const }))
+        .filter((r) => r.deliveredAt <= now);
+      const extra = c.topUp?.weeks.includes(offset)
+        ? c.topUp.days
+            .map((d) => ({ restaurantId: rest.id, ingredientId, kg: c.topUp!.kg, deliveredAt: atWeekTime(start, d, 9), source: "import" as const }))
+            .filter((r) => r.deliveredAt <= now)
         : [];
-      return [main, ...extra];
+      return [...main, ...extra];
     });
     await db.insert(deliveries).values(rows);
+
+    // over-bought products waste the same share every week (current week: only what's happened so far)
+    const steady = CATALOG.filter((c) => c.steadyWaste).flatMap((c) => {
+      const i = byName.get(c.name)!;
+      return [0.4, 0.35, 0.25].map((share, j) => {
+        const kg = round1(kgOf(c) * c.steadyWaste! * share * 100) / 100;
+        return {
+          restaurantId: rest.id, ingredientId: i.id, label: i.name, kg, cost: kg * i.pricePerKg, confidence: 0.88,
+          source: "vision" as const, predictedLabel: i.name, predictedKg: kg, spoiled: c.spoils === true,
+          loggedAt: atWeekTime(start, [1, 3, 5][j], 18),
+        };
+      }).filter((l) => l.loggedAt <= now);
+    });
+    if (steady.length) await db.insert(wasteLogs).values(steady);
 
     const rate = PAST_RATES[offset];
     if (rate === undefined) continue;
@@ -119,9 +149,14 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
     const price = new Map(CATALOG.map((c) => [byName.get(c.name)!.id, c.pricePerKg]));
     const purchasedEur = rows.reduce((t, r) => t + r.kg * price.get(r.ingredientId)!, 0);
     const weightedEur = CATALOG.reduce((t, c) => t + c.wasteWeight * kgOf(c) * c.pricePerKg, 0);
-    const k = (rate * purchasedEur) / weightedEur;
+    // the steady waste is already in the bin: the rest of the week's rate comes from the other products
+    const steadyEur = CATALOG.filter((c) => c.steadyWaste).reduce((t, c) => t + kgOf(c) * c.steadyWaste! * c.pricePerKg, 0);
+    const k = Math.max(0, rate * purchasedEur - steadyEur) / weightedEur;
     const logs = CATALOG.flatMap((c, idx) => {
       const totalKg = k * c.wasteWeight * kgOf(c);
+      if (totalKg <= 0) return [];
+      // spoiled avocados turn up Thu–Sat, once the second box is open
+      const dayOf = (j: number) => (c.deliveryDays ? c.deliveryDays[c.deliveryDays.length - 1] + j : (idx + j * 2) % 7);
       const parts = [0.5, 0.3, 0.2];
       return parts.map((p, j) => {
         const kg = totalKg * p;
@@ -136,10 +171,16 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
           source: "vision" as const,
           predictedLabel: i.name,
           predictedKg: kg,
-          loggedAt: atWeekTime(start, (idx + j * 2) % 7, j === 0 ? 22 : 16),
+          spoiled: c.spoils === true,
+          loggedAt: atWeekTime(start, dayOf(j), j === 0 ? 22 : 16),
         };
       });
     });
+    // the one milk throw of the month: a forgotten carton past its date
+    if (offset === -4) {
+      const m = byName.get("Whole milk")!;
+      logs.push({ restaurantId: rest.id, ingredientId: m.id, label: m.name, kg: 1, cost: m.pricePerKg, confidence: 0.92, source: "vision" as const, predictedLabel: m.name, predictedKg: 1, spoiled: true, loggedAt: atWeekTime(start, 5, 21) });
+    }
     await db.insert(wasteLogs).values(logs);
   }
 
@@ -156,6 +197,7 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
       source: "vision" as const,
       predictedLabel: i.name,
       predictedKg: l.kg,
+      spoiled: CATALOG.find((c) => c.name === l.name)?.spoils === true,
       loggedAt: atWeekTime(start0, l.day, l.hour),
     };
   }).filter((l) => l.loggedAt <= now);

@@ -51,6 +51,10 @@ export const ingredients = pgTable("ingredients", {
   packSizeKg: real("pack_size_kg").notNull(),
   /** "kg" or "L": quantities are stored in this unit (1 L of milk counts as 1 kg in waste maths) */
   unit: text("unit").notNull().default("kg"),
+  /** days after delivery until it's ready to use (an avocado arrives hard: 3) */
+  ripeAfterDays: real("ripe_after_days").notNull().default(0),
+  /** days it stays good once ripe, before it goes in the bin */
+  keepsDays: real("keeps_days").notNull().default(7),
 });
 
 export const deliveries = pgTable("deliveries", {
@@ -74,6 +78,8 @@ export const wasteLogs = pgTable("waste_logs", {
   predictedLabel: text("predicted_label"),
   predictedKg: real("predicted_kg"),
   corrected: boolean("corrected").notNull().default(false),
+  /** gone off before use (brown, mouldy): points at rotation, not over-ordering */
+  spoiled: boolean("spoiled").notNull().default(false),
   thumbnail: text("thumbnail"),
   loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
 });
