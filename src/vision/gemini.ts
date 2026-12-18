@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { VisionUnavailableError, type Detection, type VisionProvider } from "./types";
+import type { GenerateContentParameters } from "@google/genai";
 
 const DetectionSchema = z.object({
   item: z.string().min(1),
@@ -56,30 +57,54 @@ function prompt(catalog: string[]) {
   ].join("\n");
 }
 
+/**
+ * Tried in order. Google retires model names (the "gemini-flash-latest" alias and gemini-2.5-flash
+ * are already gone for new keys), so the camera falls through to the next one instead of failing.
+ * Lite models answer in ~1 s; full Flash took ~40 s in testing, too slow for a kitchen bin.
+ */
+export const DEFAULT_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+
+/** GEMINI_MODEL may hold one model or a comma-separated fallback list. */
+export function geminiModelsFrom(env: string | undefined): string[] {
+  const list = (env ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : DEFAULT_GEMINI_MODELS;
+}
+
+type GenerateClient = { models: { generateContent(req: GenerateContentParameters): Promise<{ text?: string }> } };
+
+async function googleClient(apiKey: string): Promise<GenerateClient> {
+  const { GoogleGenAI } = await import("@google/genai");
+  return new GoogleGenAI({ apiKey });
+}
+
 export class GeminiVision implements VisionProvider {
   constructor(
     private apiKey = process.env.GEMINI_API_KEY,
-    private model = process.env.GEMINI_MODEL || "gemini-flash-latest",
+    private models = geminiModelsFrom(process.env.GEMINI_MODEL),
+    private makeClient: (apiKey: string) => Promise<GenerateClient> = googleClient,
   ) {}
 
   async detect(jpegBase64: string, catalog: string[]): Promise<Detection[]> {
     if (!this.apiKey) throw new VisionUnavailableError("GEMINI_API_KEY is not set");
-    const { GoogleGenAI } = await import("@google/genai");
-    const ai = new GoogleGenAI({ apiKey: this.apiKey });
-    try {
-      const res = await ai.models.generateContent({
-        model: this.model,
-        contents: [
-          {
-            role: "user",
-            parts: [{ inlineData: { mimeType: "image/jpeg", data: jpegBase64 } }, { text: prompt(catalog) }],
-          },
-        ],
-        config: { responseMimeType: "application/json", responseJsonSchema: RESPONSE_SCHEMA, temperature: 0.1 },
-      });
-      return parseDetections(res.text);
-    } catch (e) {
-      throw new VisionUnavailableError(e instanceof Error ? e.message : String(e));
+    const ai = await this.makeClient(this.apiKey);
+    const errors: string[] = [];
+    for (const model of this.models) {
+      try {
+        const res = await ai.models.generateContent({
+          model,
+          contents: [
+            {
+              role: "user",
+              parts: [{ inlineData: { mimeType: "image/jpeg", data: jpegBase64 } }, { text: prompt(catalog) }],
+            },
+          ],
+          config: { responseMimeType: "application/json", responseJsonSchema: RESPONSE_SCHEMA, temperature: 0.1 },
+        });
+        return parseDetections(res.text);
+      } catch (e) {
+        errors.push(`${model}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
+    throw new VisionUnavailableError(errors.join(" | "));
   }
 }

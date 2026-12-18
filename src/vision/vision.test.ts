@@ -4,7 +4,7 @@ import { seed } from "@/db/seed";
 import { wasteLogs } from "@/db/schema";
 import { matchIngredient } from "./match";
 import { VisionUnavailableError, type Detection, type VisionProvider } from "./types";
-import { parseDetections } from "./gemini";
+import { DEFAULT_GEMINI_MODELS, GeminiVision, geminiModelsFrom, parseDetections } from "./gemini";
 import { detectHandler } from "@/server/detect";
 
 const catalog = [
@@ -29,6 +29,41 @@ describe("parseDetections", () => {
     expect(parseDetections("not json")).toEqual([]);
     expect(parseDetections('{"items":[{"item":"tomato","category":"produce","estimated_weight_kg":0.4,"confidence":0.9},{"item":5}]}')).toHaveLength(1);
     expect(parseDetections('{"items":[{"item":"x","category":"y","estimated_weight_kg":-1,"confidence":0.9}]}')).toEqual([]);
+  });
+});
+
+describe("GeminiVision model fallback", () => {
+  const ok = '{"items":[{"item":"Tomatoes","category":"produce","estimated_weight_kg":0.12,"confidence":0.95}]}';
+  const clientThat = (fails: Record<string, string>, tried: string[]) => async () => ({
+    models: {
+      generateContent: async ({ model }: { model: string }) => {
+        tried.push(model);
+        if (fails[model]) throw new Error(fails[model]);
+        return { text: ok };
+      },
+    },
+  });
+
+  it("defaults to a model that exists today, not the retired 'flash-latest' alias", () => {
+    expect(DEFAULT_GEMINI_MODELS[0]).toBe("gemini-3.5-flash-lite");
+    expect(DEFAULT_GEMINI_MODELS).not.toContain("gemini-flash-latest");
+  });
+
+  it("moves to the next model when one is gone or busy", async () => {
+    const tried: string[] = [];
+    const v = new GeminiVision("k", ["gone", "busy", "good"], clientThat({ gone: "404 NOT_FOUND", busy: "503 UNAVAILABLE" }, tried));
+    expect(await v.detect("img", ["Tomatoes"])).toHaveLength(1);
+    expect(tried).toEqual(["gone", "busy", "good"]);
+  });
+
+  it("reports unavailable with every model's error when all fail", async () => {
+    const v = new GeminiVision("k", ["a", "b"], clientThat({ a: "404 A", b: "503 B" }, []));
+    await expect(v.detect("img", [])).rejects.toThrow(/a: 404 A.*b: 503 B/);
+  });
+
+  it("reads a comma-separated GEMINI_MODEL list", () => {
+    expect(geminiModelsFrom(" x , y ,")).toEqual(["x", "y"]);
+    expect(geminiModelsFrom(undefined)).toEqual(DEFAULT_GEMINI_MODELS);
   });
 });
 
