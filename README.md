@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Zero-Waste Kitchen
 
-## Getting Started
+**A camera over the kitchen bin that stops the waste before it's bought.**
 
-First, run the development server:
+Restaurants throw away food they paid for, then order the same amount again next week. Zero-Waste Kitchen closes that loop:
+
+1. **Bin camera** — a webcam above the kitchen bin. Every throw is identified by a vision model (item, weight, confidence) and priced at the restaurant's wholesale cost. A live counter shows the money going in the bin.
+2. **Supplier re-order engine** — compares the last 7 days of deliveries with what was thrown away and drafts next week's order per supplier: an ingredient that was 30% wasted is ordered 30% lighter (never more than half), rounded up to the supplier's pack size. Ready-to-send email + CSV. Accepting an order books it as next Monday's delivery.
+3. **Verified Zero-Waste badge** — a public page with a QR code for the window or menu. It shows the restaurant's live waste rate, computed only from bin logs and deliveries. Nobody can type the numbers in.
+
+Built for **Arbiter Hacks V1 — Theme Track: Rethinking Waste**.
+
+## Screens
+
+| Screen | Path | Who |
+| --- | --- | --- |
+| Dashboard — money thrown away, weekly waste rate, where it went | `/` | owner (public read) |
+| Bin camera — log throws by camera, photo, or by hand | `/bin` | kitchen (passcode) |
+| Supplier orders — generate, email, CSV, accept | `/orders` | owner (passcode) |
+| Deliveries — record what came in | `/deliveries` | kitchen (passcode) |
+| Public badge + QR | `/badge/casa-verde` | anyone |
+
+## How the AI is used
+
+- The bin frame goes to **Gemini Flash** with the restaurant's ingredient catalog and a strict JSON schema: `{ item, category, estimated_weight_kg, confidence }`.
+- Labels are matched to the catalog (aliases, plurals, Spanish names), costed at €/kg.
+- **Human in the loop:** anything under 70% confidence, or not in the catalog, shows a one-tap confirm card. Each correction is stored next to the model's original guess and a small thumbnail, so the kitchen builds a labelled dataset of its own waste.
+- If the model is unreachable, the page says so and the cook logs by hand — the numbers never stop.
+- Motion-triggered capture: the camera watches for movement over the bin, waits for 2 s of stillness, then shoots (5 s cooldown).
+
+## How the numbers work
+
+- **Waste rate** = € thrown away ÷ € bought, per calendar week (Monday 00:00, Madrid time).
+- The **current week** is measured at its pace: purchases × share of the week elapsed (at least one day). Deliveries arrive Monday but waste builds all week, so a raw rate would look great every Monday — which would be greenwashing.
+- **Certified** only while this week's rate ≤ the target (10%).
+- **Food never ordered** = sum of kg cut on accepted orders.
+
+## Run it locally
+
+Needs Node 20+.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # add GEMINI_API_KEY and a KITCHEN_PASSCODE
+npm run db:seed              # demo restaurant "Casa Verde" with 3 weeks of data
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+With no `DATABASE_URL`, data lives in an embedded Postgres (PGlite) under `.data/`. Without `GEMINI_API_KEY` everything works except camera recognition (log by hand). Without `KITCHEN_PASSCODE` the kitchen screens are open (local dev only).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test                     # 38 unit + integration tests (domain logic, routes, queries)
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Deploying: see [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## Learn More
+## Stack
 
-To learn more about Next.js, take a look at the following resources:
+Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Drizzle ORM on Postgres (Supabase in production, PGlite locally) · Google Gemini Flash · Vitest.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Privacy
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Point the camera at the bin opening, not at the kitchen. Only frames taken at the moment of a throw are sent for recognition; a 320 px thumbnail is kept with each log for auditing.
 
-## Deploy on Vercel
+## Project layout
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+src/domain/     pure logic: weeks, waste rate, order cuts, badge state (unit-tested)
+src/vision/     VisionProvider interface, Gemini implementation, catalog matching
+src/server/     request handlers (detect, writes, dashboard data)
+src/db/         schema, client (Postgres or PGlite), queries, seed
+src/app/        pages and API routes
+docs/           design, plan, submission writeup, video script, deploy guide
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## License
+
+MIT
