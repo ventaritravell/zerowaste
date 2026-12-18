@@ -47,6 +47,6 @@ npm run db:seed   # with DATABASE_URL in .env.local pointing at Supabase
 
 ## Troubleshooting
 
-- **"The camera AI isn't reachable"** — `GEMINI_API_KEY` missing or quota hit. The app tries `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite`. If Google retires both, set `GEMINI_MODEL` to a comma-separated list of current Flash-Lite models from AI Studio. The Vercel logs (`vision unavailable: …`) show each model's error.
+- **"The camera AI isn't reachable"** — `GEMINI_API_KEY` missing or quota hit. The app tries `gemini-3.1-flash-lite`, then `gemini-3.5-flash-lite`, skipping a model that has not answered within 4 s. If Google retires both, set `GEMINI_MODEL` to a comma-separated list of current Flash-Lite models from AI Studio. The Vercel logs (`vision unavailable: …`) show each model's error.
 - **Camera doesn't open** — browsers only allow cameras on `https://` or `localhost`. Vercel URLs are https.
 - **Kitchen pages loop back to the passcode screen** — cookies are `Secure` in production; use the https URL.

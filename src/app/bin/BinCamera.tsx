@@ -184,7 +184,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
           <LiveOverlay videoRef={videoRef} ready={ready} flash={flash} />
           {camError && <p className="absolute inset-0 grid place-items-center p-8 text-center text-white/80">{camError}</p>}
           <div className="absolute left-3 top-3 flex gap-2 font-mono text-[11px] uppercase tracking-wider">
-            <span className="rounded-full bg-black/60 px-3 py-1 text-white">{ready ? "● live" : "camera off"}</span>
+            <span className="rounded-full bg-black/60 px-3 py-1 text-white">{ready ? "● live · v4" : "camera off"}</span>
             {auto && (
               <span className={`rounded-full px-3 py-1 ${motion ? "bg-tomato text-white" : "bg-black/60 text-white/80"}`}>
                 {motion ? "movement…" : "watching bin"}

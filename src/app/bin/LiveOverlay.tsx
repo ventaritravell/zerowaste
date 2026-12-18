@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { ObjectDetector } from "@mediapipe/tasks-vision";
-import { coverTransform, fmtClock, foodLabel, toScreenBox } from "./overlay";
+import { coverTransform, fmtClock, toScreenBox } from "./overlay";
 import { Tracker, type NamedBox } from "./tracker";
 
 // Pinned to the installed package version so the WASM matches the JS.
@@ -53,8 +53,10 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
     let raf = 0;
     let stopped = false;
     let last = performance.now();
-    let slow = false; // on slow phones, detect every other frame
-    let frame = 0;
+    let lastDetect = 0;
+    let detectCost = 0; // ms the last detection took; slow phones detect less often so the video stays smooth
+    const small = document.createElement("canvas"); // the detector looks at a small copy: much cheaper on phones
+    const smallCtx = small.getContext("2d")!;
     let asking = false;
     let lastAsk = 0;
     let backoffUntil = 0;
@@ -144,16 +146,24 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cw, ch);
 
-      frame++;
-      if (detector && v.readyState >= 2 && (!slow || frame % 2 === 0)) {
+      if (detector && v.readyState >= 2 && now - lastDetect >= detectCost * 1.3) {
         const t0 = performance.now();
+        lastDetect = now;
+        const sw = Math.min(384, v.videoWidth);
+        const sh = Math.round((v.videoHeight * sw) / v.videoWidth);
+        if (small.width !== sw || small.height !== sh) [small.width, small.height] = [sw, sh];
+        smallCtx.drawImage(v, 0, 0, sw, sh);
+        const up = v.videoWidth / sw;
         const t = coverTransform(v.videoWidth, v.videoHeight, cw, ch);
-        const dets = detector.detectForVideo(v, now).detections.flatMap((d) => {
+        const dets = detector.detectForVideo(small, now).detections.flatMap((d) => {
           const cat = d.categories[0];
-          return cat && d.boundingBox ? [{ ...toScreenBox(d.boundingBox, t), label: foodLabel(cat.categoryName), score: cat.score }] : [];
+          const b = d.boundingBox;
+          return cat && b
+            ? [{ ...toScreenBox({ originX: b.originX * up, originY: b.originY * up, width: b.width * up, height: b.height * up }, t), label: null, score: cat.score }]
+            : [];
         });
         tracker.detect(dets, now);
-        slow = performance.now() - t0 > 22;
+        detectCost = detectCost * 0.7 + (performance.now() - t0) * 0.3;
       } else {
         tracker.detect([], now); // still expire boxes when the detector isn't running this frame
       }
@@ -182,7 +192,7 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
         const rejected = !b.name && rejectedAt.has(b.id);
         if (rejected) continue;
         const named = !!b.name;
-        const text = named ? b.name!.toUpperCase() : b.guess ? `${b.guess.toUpperCase()}?` : "SCANNING…";
+        const text = named ? b.name!.toUpperCase() : "SCANNING…"; // never show the small model's guesses: they're often wrong
         ctx.lineWidth = named ? 3 : 2;
         ctx.strokeStyle = named ? LIME : "rgba(255,255,255,0.9)";
         ctx.setLineDash(named ? [] : [8, 6]);

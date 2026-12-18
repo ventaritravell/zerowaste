@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { VisionUnavailableError, type Detection, type Located, type VisionProvider } from "./types";
-import type { GenerateContentParameters } from "@google/genai";
+import type { GenerateContentConfig, GenerateContentParameters } from "@google/genai";
 
 const DetectionSchema = z.object({
   item: z.string().min(1),
@@ -50,7 +50,7 @@ function prompt(catalog: string[]) {
   return [
     "You are the waste-logging camera of a restaurant kitchen. The photo shows food that is being thrown into the kitchen bin.",
     `The restaurant's ingredient catalog is: ${catalog.join(", ")}.`,
-    "List each distinct food item being discarded. Use the catalog name when the item matches one; otherwise give a short plain name.",
+    "List each distinct food item being discarded. Use a catalog name only when the item really is that ingredient; otherwise give its own short plain name (never a catalog item that merely looks similar).",
     "Estimate the weight in kilograms from visible size (a medium tomato ≈ 0.12 kg, a lettuce head ≈ 0.5 kg, a baguette ≈ 0.25 kg).",
     "confidence is 0–1: how sure you are about the item AND the weight.",
     "Ignore hands, the bin, bags, packaging and non-food. If no food is visible, return an empty items array.",
@@ -61,8 +61,14 @@ function prompt(catalog: string[]) {
  * Tried in order. Google retires model names (the "gemini-flash-latest" alias and gemini-2.5-flash
  * are already gone for new keys), so the camera falls through to the next one instead of failing.
  * Lite models answer in ~1 s; full Flash took ~40 s in testing, too slow for a kitchen bin.
+ * 3.1 first: in testing (18 Dec 2026) it answered every frame in 0.7–1 s, while 3.5 often
+ * returned "high demand" errors or took up to 9 s.
  */
-export const DEFAULT_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+export const DEFAULT_GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
+/** A model that hasn't answered by then is skipped for the next one: a live camera can't wait. */
+const MODEL_TIMEOUT_MS = 4000;
+// Thinking adds seconds and doesn't help name a tomato.
+const NO_THINKING = { thinkingLevel: "MINIMAL" } as unknown as GenerateContentConfig["thinkingConfig"];
 
 /** GEMINI_MODEL may hold one model or a comma-separated fallback list. */
 export function geminiModelsFrom(env: string | undefined): string[] {
@@ -82,6 +88,7 @@ export class GeminiVision implements VisionProvider {
     private apiKey = process.env.GEMINI_API_KEY,
     private models = geminiModelsFrom(process.env.GEMINI_MODEL),
     private makeClient: (apiKey: string) => Promise<GenerateClient> = googleClient,
+    private timeoutMs = MODEL_TIMEOUT_MS,
   ) {}
 
   async detect(jpegBase64: string, catalog: string[]): Promise<Detection[]> {
@@ -98,15 +105,25 @@ export class GeminiVision implements VisionProvider {
     const ai = await this.makeClient(this.apiKey);
     const errors: string[] = [];
     for (const model of this.models) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), this.timeoutMs);
       try {
         const res = await ai.models.generateContent({
           model,
           contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: jpegBase64 } }, { text }] }],
-          config: { responseMimeType: "application/json", responseJsonSchema: schema, temperature: 0.1 },
+          config: {
+            responseMimeType: "application/json",
+            responseJsonSchema: schema,
+            temperature: 0.1,
+            thinkingConfig: NO_THINKING,
+            abortSignal: abort.signal,
+          },
         });
         return res.text;
       } catch (e) {
-        errors.push(`${model}: ${e instanceof Error ? e.message : String(e)}`);
+        errors.push(`${model}: ${abort.signal.aborted ? `no answer in ${this.timeoutMs} ms` : e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        clearTimeout(timer);
       }
     }
     throw new VisionUnavailableError(errors.join(" | "));
@@ -136,7 +153,8 @@ function locatePrompt(catalog: string[]) {
   return [
     "This is a live frame from a camera over a restaurant kitchen bin.",
     `The restaurant's ingredient catalog is: ${catalog.join(", ")}.`,
-    "Find every distinct piece of food. Name it with the catalog name when it matches one, otherwise a short plain food name.",
+    "Find every distinct piece of food and name what it really is.",
+    "Use a catalog name only when the food really is that ingredient; otherwise give its own short plain name (a banana is \"banana\", never a catalog item that merely looks similar).",
     "box_2d is [ymin, xmin, ymax, xmax] scaled 0–1000. confidence is 0–1.",
     "Ignore hands, people, the bin, bags, packaging and anything that is not food. No food visible → empty items array.",
   ].join("\n");

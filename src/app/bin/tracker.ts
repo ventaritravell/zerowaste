@@ -23,12 +23,18 @@ export type Track = Box & {
   aiOnly: boolean;
   born: number;
   seen: number;
+  /** velocity of the box centre in px/ms, used to keep it moving between detections */
+  vx: number;
+  vy: number;
+  /** ms of prediction left before the box waits for the next detection */
+  coast: number;
 };
 
 const KEEP_MS = 450; // how long a box survives without a fresh detection
 const AI_ONLY_KEEP_MS = 2200; // Gemini-only boxes can't be followed, so they fade after a while
 const GLIDE_MS = 45; // time constant of the glide: small = snappier
 const NAME_AFTER_MS = 120;
+const COAST_MS = 160; // never predict further than this past the last detection
 const REMEMBER_MS = 1200; // how long a vanished box's name waits to be reclaimed // ignore one-frame blips before asking Gemini for a name
 const MATCH_IOU = 0.2;
 
@@ -84,6 +90,14 @@ export class Tracker {
       }
       if (best) {
         free.delete(best);
+        const since = now - best.seen;
+        if (since > 0 && since < 300 && !best.aiOnly) {
+          const vx = (d.x + d.w / 2 - (best.target.x + best.target.w / 2)) / since;
+          const vy = (d.y + d.h / 2 - (best.target.y + best.target.h / 2)) / since;
+          best.vx = best.vx * 0.4 + vx * 0.6;
+          best.vy = best.vy * 0.4 + vy * 0.6;
+        }
+        best.coast = COAST_MS;
         best.target = { x: d.x, y: d.y, w: d.w, h: d.h };
         best.score = d.score;
         best.guess = d.label ?? best.guess;
@@ -133,6 +147,12 @@ export class Tracker {
   step(dt: number) {
     const k = 1 - Math.exp(-Math.max(0, dt) / GLIDE_MS);
     for (const t of this.tracks) {
+      const ahead = Math.min(Math.max(0, dt), t.coast);
+      if (ahead > 0) {
+        t.target.x += t.vx * ahead;
+        t.target.y += t.vy * ahead;
+        t.coast -= ahead;
+      }
       t.x += (t.target.x - t.x) * k;
       t.y += (t.target.y - t.y) * k;
       t.w += (t.target.w - t.w) * k;
@@ -147,7 +167,7 @@ export class Tracker {
 
   private make(b: Box, now: number, rest: Pick<Track, "guess" | "score" | "name" | "inCatalog" | "aiOnly">): Track {
     const box = { x: b.x, y: b.y, w: b.w, h: b.h };
-    return { id: this.nextId++, ...box, target: { ...box }, born: now, seen: now, ...rest };
+    return { id: this.nextId++, ...box, target: { ...box }, born: now, seen: now, vx: 0, vy: 0, coast: 0, ...rest };
   }
 
   private prune(now: number) {

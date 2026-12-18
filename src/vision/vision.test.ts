@@ -44,8 +44,25 @@ describe("GeminiVision model fallback", () => {
     },
   });
 
-  it("defaults to a model that exists today, not the retired 'flash-latest' alias", () => {
-    expect(DEFAULT_GEMINI_MODELS[0]).toBe("gemini-3.5-flash-lite");
+  it("gives up on a model that hangs and asks the next one", async () => {
+    const v = new GeminiVision(
+      "k",
+      ["slow", "fast"],
+      async () => ({
+        models: {
+          generateContent: ({ model, config }: { model: string; config?: { abortSignal?: AbortSignal } }) =>
+            model === "slow"
+              ? new Promise((_, reject) => config?.abortSignal?.addEventListener("abort", () => reject(new Error("aborted"))))
+              : Promise.resolve({ text: ok }),
+        },
+      }),
+      50,
+    );
+    expect(await v.detect("img", [])).toHaveLength(1);
+  });
+
+  it("defaults to the steadiest fast model, not the retired 'flash-latest' alias", () => {
+    expect(DEFAULT_GEMINI_MODELS[0]).toBe("gemini-3.1-flash-lite");
     expect(DEFAULT_GEMINI_MODELS).not.toContain("gemini-flash-latest");
   });
 

@@ -23,8 +23,9 @@ describe("Tracker", () => {
     const x = t.tracks[0].x;
     expect(x).toBeGreaterThan(100);
     expect(x).toBeLessThan(130);
-    t.step(200); // catches up quickly
-    expect(t.tracks[0].x).toBeCloseTo(130, 0);
+    t.step(400); // catches up with where it should be (including a short prediction ahead)
+    expect(t.tracks[0].x).toBeCloseTo(t.tracks[0].target.x, 0);
+    expect(t.tracks[0].x).toBeGreaterThanOrEqual(130);
   });
 
   it("keeps the box and its name when the food moves fast (no overlap between frames)", () => {
@@ -55,6 +56,17 @@ describe("Tracker", () => {
     t.name([{ ...box(100, 100), name: "Peppers", inCatalog: true }], 900, shot);
     expect(t.tracks).toHaveLength(1);
     expect(t.tracks[0].name).toBe("Peppers");
+  });
+
+  it("keeps moving a box in the food's direction between detections, then stops guessing", () => {
+    const t = new Tracker();
+    t.detect([{ ...box(100, 100), label: null, score: 0.5 }], 0);
+    t.detect([{ ...box(110, 100), label: null, score: 0.5 }], 20); // moving right at 0.5 px/ms
+    t.step(40);
+    expect(t.tracks[0].target.x).toBeGreaterThan(110);
+    const x = t.tracks[0].target.x;
+    t.step(1000); // no new detection for a long time: prediction must stop, not fly away
+    expect(t.tracks[0].target.x).toBeLessThan(x + 120);
   });
 
   it("does not merge two different foods that sit side by side", () => {
