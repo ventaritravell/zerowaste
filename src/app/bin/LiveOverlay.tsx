@@ -9,6 +9,10 @@ const ASK_GAP_MS = 700; // at most ~1.4 naming calls a second, and only while so
 const SCAN_GAP_MS = 1800; // looking for food YOLO can't see, only while the picture moves
 const RETRY_REJECTED_MS = 2500;
 const LIME = "#c5e81e";
+// The foods YOLO itself can name (COCO classes), shown the moment it sees them; Gemini names the rest
+// and can still rename these. Below this score YOLO's guess is too shaky to show.
+const YOLO_FOODS: Record<string, string> = { banana: "Banana", apple: "Apple", orange: "Orange", broccoli: "Broccoli", carrot: "Carrot" };
+const SHOW_GUESS_ABOVE = 0.3;
 const INK = "#133311";
 
 function frameJpeg(v: HTMLVideoElement) {
@@ -56,7 +60,7 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
 
     // classic worker: Turbopack bundles workers with importScripts, which module workers refuse
     const worker = new Worker(new URL("./yolo.worker.ts", import.meta.url));
-    worker.onmessage = (e: MessageEvent<{ type: "ready" | "error" | "boxes"; boxes?: YoloBox[]; backend?: string; ms?: number; message?: string }>) => {
+    worker.onmessage = (e: MessageEvent<{ type: "ready" | "error" | "boxes"; boxes?: YoloBox[]; backend?: string; ms?: number; prepMs?: number; runMs?: number; message?: string }>) => {
       if (stopped) return;
       const m = e.data;
       // for checking on a phone: <canvas data-yolo="webgpu · 38 ms · 2 boxes">
@@ -64,7 +68,8 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
       if (c) {
         if (m.type === "ready") c.dataset.yolo = m.backend!;
         else if (m.type === "error") c.dataset.yoloError = m.message!.slice(0, 200);
-        else c.dataset.yolo = `${c.dataset.yolo?.split(" ")[0]} · ${m.ms} ms · ${m.boxes!.length} boxes`;
+        else c.dataset.yolo = `${c.dataset.backend ?? ""} · ${m.ms} ms (prep ${m.prepMs}, model ${m.runMs}) · ${m.boxes!.length} boxes`;
+        if (m.type === "ready") c.dataset.backend = m.backend!;
       }
       if (m.type === "ready") {
         yoloReady = true;
@@ -82,7 +87,10 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
         if (!v?.videoWidth || !view.cw) return;
         const t = coverTransform(v.videoWidth, v.videoHeight, view.cw, view.ch);
         tracker.detect(
-          m.boxes!.map((b) => ({ ...toScreenBox({ originX: b.x, originY: b.y, width: b.w, height: b.h }, t), label: null, score: b.score })),
+          m.boxes!.map((b) => ({ ...toScreenBox({ originX: b.x, originY: b.y, width: b.w, height: b.h }, t),
+            label: YOLO_FOODS[b.label] && b.score >= SHOW_GUESS_ABOVE ? b.label : null,
+            score: b.score,
+          })),
           at,
         );
       }
@@ -179,10 +187,12 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
 
       ctx.textBaseline = "middle";
       for (const b of tracker.tracks) {
-        const rejected = !b.name && rejectedAt.has(b.id);
+        const yoloName = b.guess ? YOLO_FOODS[b.guess] : undefined;
+        const rejected = !b.name && !yoloName && rejectedAt.has(b.id);
         if (rejected) continue;
-        const named = !!b.name;
-        const text = named ? b.name!.toUpperCase() : "SCANNING…"; // never show the small model's guesses: they're often wrong
+        // Gemini's name wins; until it answers, YOLO's own name for the foods it knows, else SCANNING
+        const named = !!(b.name || yoloName);
+        const text = (b.name ?? yoloName ?? "SCANNING…").toUpperCase();
         ctx.lineWidth = named ? 3 : 2;
         ctx.strokeStyle = named ? LIME : "rgba(255,255,255,0.9)";
         ctx.setLineDash(named ? [] : [8, 6]);

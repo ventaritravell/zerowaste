@@ -46,3 +46,6 @@ next-env.d.ts
 .env*.local
 .env
 !.env.example
+
+# detector runtime, copied from node_modules by scripts/copy-ort.mjs
+/public/ort/
