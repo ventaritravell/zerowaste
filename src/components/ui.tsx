@@ -28,7 +28,7 @@ const PILL: Record<Tone, string> = {
   amber: "bg-[#fff1cc] text-[#8a5a00]",
   green: "bg-[#e4f3d8] text-basil",
   grey: "bg-row text-ink-soft",
-  lime: "bg-lime text-ink",
+  lime: "bg-lime text-white",
 };
 const DOT: Record<Tone, string> = {
   red: "bg-tomato",

@@ -14,8 +14,8 @@ import { ShareButton } from "./ShareButton";
 
 // fixed spots so the server and browser draw the same confetti
 const CONFETTI = [
-  [8, 0, 3.6, "#c5e81e"], [18, 2.1, 5.2, "#f2c94c"], [27, 0.8, 4.4, "#e2f59b"], [39, 3.3, 6, "#c5e81e"],
-  [52, 1.4, 4.8, "#ffffff"], [63, 0.3, 5.6, "#f2c94c"], [74, 2.6, 4.2, "#c5e81e"], [84, 1.1, 5, "#e2f59b"], [93, 3.8, 4.6, "#f2c94c"],
+  [8, 0, 3.6, "#8f97ff"], [18, 2.1, 5.2, "#ff5a3c"], [27, 0.8, 4.4, "#3ddc84"], [39, 3.3, 6, "#8f97ff"],
+  [52, 1.4, 4.8, "#ffffff"], [63, 0.3, 5.6, "#ff5a3c"], [74, 2.6, 4.2, "#8f97ff"], [84, 1.1, 5, "#3ddc84"], [93, 3.8, 4.6, "#ff5a3c"],
 ] as const;
 
 async function siteUrl() {
@@ -49,9 +49,9 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
   const reduction = badge.reductionPct === null ? null : Math.max(0, Math.round(badge.reductionPct));
 
   return (
-    <main className="relative min-h-dvh overflow-hidden bg-[#061006] text-white">
+    <main className="relative min-h-dvh overflow-hidden bg-ink text-white">
       {/* spotlight from above, like a stage */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[80vh] bg-[radial-gradient(ellipse_50%_60%_at_50%_0%,rgba(197,232,30,0.28),transparent_70%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[80vh] bg-[radial-gradient(ellipse_50%_60%_at_50%_0%,rgba(51,64,255,0.28),transparent_70%)]" />
       <div aria-hidden className="pointer-events-none absolute top-0 left-1/2 h-[70vh] w-[36rem] -translate-x-1/2 [mask-image:linear-gradient(to_bottom,black,transparent)] bg-[conic-gradient(from_160deg_at_50%_0%,transparent_0deg,rgba(255,255,255,0.07)_10deg,transparent_20deg,transparent_30deg,rgba(255,255,255,0.05)_40deg,transparent_50deg)]" />
       {badge.certified && (
         <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -102,7 +102,7 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
         <dl className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
             <dt className="text-xs text-white/60">Food thrown away, last 7 days</dt>
-            <dd className={`font-display text-4xl font-bold ${badge.certified ? "text-lime" : "text-[#ff8a73]"}`}>{badge.rateLabel}</dd>
+            <dd className={`font-display text-4xl font-bold ${badge.certified ? "text-scan" : "text-[#ff5a3c]"}`}>{badge.rateLabel}</dd>
             <dd className="text-xs text-white/50">of what it bought, by value</dd>
           </div>
           <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
@@ -112,7 +112,7 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
           </div>
           <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
             <dt className="text-xs text-white/60">Food never ordered</dt>
-            <dd className="font-display text-4xl font-bold text-lime" style={{ textTransform: "none" }}>{fmtKg(kgAvoided)}</dd>
+            <dd className="font-display text-4xl font-bold text-scan" style={{ textTransform: "none" }}>{fmtKg(kgAvoided)}</dd>
             <dd className="text-xs text-white/50">cut from supplier orders</dd>
           </div>
         </dl>
@@ -130,7 +130,7 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
             aria-valuemin={0}
             aria-valuemax={100}
           >
-            <div className="h-3 rounded-full bg-lime shadow-[0_0_12px_rgba(197,232,30,0.6)]" style={{ width: `${badge.progress * 100}%` }} />
+            <div className="h-3 rounded-full bg-lime shadow-[0_0_12px_rgba(51,64,255,0.6)]" style={{ width: `${badge.progress * 100}%` }} />
           </div>
           <ul className="mt-5 grid grid-cols-4 gap-2">
             {series.map((s) => (

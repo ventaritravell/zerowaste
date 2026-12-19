@@ -28,7 +28,7 @@ function LoginForm() {
 
   return (
     <form onSubmit={submit} className="ticket mx-auto mt-20 w-full max-w-sm p-8">
-      <h1 className="font-display text-3xl leading-none font-black uppercase">Kitchen access</h1>
+      <h1 className="font-display text-3xl leading-none font-black">Kitchen access</h1>
       <p className="mt-1 text-sm text-ink-soft">Enter the kitchen passcode to log waste and manage orders.</p>
       <label className="mt-6 block text-sm font-medium text-ink" htmlFor="pass">
         Passcode
@@ -44,7 +44,7 @@ function LoginForm() {
       {error && <p className="mt-2 text-sm text-tomato">{error}</p>}
       <button
         disabled={busy}
-        className="mt-6 w-full rounded-full bg-ink px-4 py-3 font-semibold uppercase tracking-wide text-white hover:bg-ink/90 disabled:opacity-60"
+        className="mt-6 w-full rounded-full bg-ink px-4 py-3 font-semibold text-white hover:bg-ink/90 disabled:opacity-60"
       >
         {busy ? "Checking…" : "Enter kitchen"}
       </button>

@@ -187,7 +187,7 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
           <button
             onClick={read}
             disabled={busy !== null}
-            className="mt-4 rounded-full bg-lime px-5 py-2 font-semibold text-ink hover:brightness-95 disabled:opacity-50"
+            className="mt-4 rounded-full bg-lime px-5 py-2 font-semibold text-white hover:brightness-110 disabled:opacity-50"
           >
             {busy === "read" ? "Reading…" : "Read orders"}
           </button>

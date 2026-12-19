@@ -4,9 +4,8 @@ import { connection } from "next/server";
 import { PageLoading } from "@/components/PageLoading";
 import { getDb } from "@/db/client";
 import { getDashboardData } from "@/server/dashboard";
-import { telegramState } from "@/server/telegram";
-import { TelegramGlyph } from "@/components/TelegramGlyph";
-import { SkipButton } from "./telegram/TelegramForm";
+import { getOrderBoard } from "@/server/orderBoard";
+import { OrderAutopilot } from "@/components/today/OrderAutopilot";
 import { fmtAmount, fmtEur, fmtKg, fmtPct } from "@/domain/format";
 import { co2eOf } from "@/domain/metrics";
 import type { RipeSlot } from "@/domain/pantry";
@@ -16,7 +15,9 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { WasteChart } from "@/components/WasteChart";
 import { GreenMilestone } from "@/components/GreenMilestone";
 import { FoodIcon } from "@/components/FoodIcon";
-import { NavIcon } from "@/components/NavIcons";
+import { Globe } from "@/components/today/Globe";
+import { FoodScan } from "@/components/today/FoodScan";
+import { Bin3D } from "@/components/today/Bin3D";
 import { Card } from "@/components/ui";
 import {
   DaysLeftCard,
@@ -52,10 +53,10 @@ const RIPE_WORD: Record<RipeSlot, string> = {
   later: "Later",
 };
 const TILE_TINT = [
-  "bg-[#fff6d6]",
+  "bg-[#fff4d9]",
   "bg-lime-soft",
-  "bg-[#ffe9e2]",
-  "bg-[#e3f1ff]",
+  "bg-tomato-soft",
+  "bg-basil-soft",
 ];
 
 function goesOff(badAt: Date, now: Date) {
@@ -66,40 +67,26 @@ function goesOff(badAt: Date, now: Date) {
   return `Good until ${weekday(badAt)}`;
 }
 
-/** A frosted pill on the photo: a round picture, a label and one number. */
-function GlassStat({
-  icon,
-  label,
-  value,
-  note,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-  note?: string;
-}) {
+/** One number on the Earth panel: a small label, the figure, and a short note. */
+function WorldStat({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: "gain" }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-[1.25rem] bg-white/85 p-3 shadow-lg backdrop-blur-md sm:rounded-[1.5rem] sm:pr-5">
-      <span className="hidden size-12 shrink-0 place-items-center rounded-full bg-white shadow-sm sm:grid">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/food/${icon}.png`} alt="" className="size-8" />
-      </span>
-      <span className="min-w-0 leading-tight">
-        <span className="block text-[11px] text-ink-soft sm:truncate sm:text-xs">
-          {label}
-        </span>
-        <span className="block font-display text-xl font-normal tabular-nums sm:text-2xl lg:text-3xl">
-          {value}
-        </span>
-        {note && (
-          <span className="block text-[11px] leading-snug text-ink-soft">
-            {note}
-          </span>
-        )}
-      </span>
+    <div className="min-w-0 leading-tight">
+      <dt className="font-mono text-[11px] leading-snug text-white/55">{label}</dt>
+      <dd className={`font-display text-2xl tabular-nums sm:text-3xl ${tone === "gain" ? "text-gain" : "text-white"}`}>{value}</dd>
+      {note && <dd className="text-[11px] text-white/55">{note}</dd>}
     </div>
   );
 }
+
+/** Hours and minutes in the kitchen's time zone. */
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+
+/** The heap on the scanner panel shows these foods; each gets this week's binned kilos if the kitchen uses it. */
+const SCAN_FOODS: Record<string, string[]> = {
+  banana: ["banana"],
+  orange: ["orange"],
+  spinach: ["spinach"],
+};
 
 /** This week's waste rate as a ring, with the target marked on it. */
 function RateDonut({ rate, target }: { rate: number | null; target: number }) {
@@ -113,7 +100,7 @@ function RateDonut({ rate, target }: { rate: number | null; target: number }) {
   return (
     <section
       aria-labelledby="rate-h"
-      className="flex flex-col rounded-[1.75rem] bg-ink/80 p-5 text-white shadow-lg backdrop-blur-md"
+      className="flex flex-col rounded-[1.75rem] bg-ink p-5 text-white shadow-lg"
     >
       <h2 id="rate-h" className="font-display text-lg font-extrabold">
         Binned this week
@@ -134,8 +121,8 @@ function RateDonut({ rate, target }: { rate: number | null; target: number }) {
               patternUnits="userSpaceOnUse"
               patternTransform="rotate(45)"
             >
-              <rect width="4" height="4" fill={over ? "#ff8a70" : "#c5e81e"} />
-              <rect width="1.5" height="4" fill="rgb(19 51 17 / 0.35)" />
+              <rect width="4" height="4" fill={over ? "#ff5a3c" : "#8f97ff"} />
+              <rect width="1.5" height="4" fill="rgb(11 13 18 / 0.35)" />
             </pattern>
           </defs>
           <circle
@@ -178,7 +165,7 @@ function RateDonut({ rate, target }: { rate: number | null; target: number }) {
         </span>
       </div>
       <p
-        className={`mt-3 text-center text-sm font-semibold ${over ? "text-[#ffb3a3]" : "text-lime"}`}
+        className={`mt-3 text-center text-sm font-semibold ${over ? "text-[#ff5a3c]" : "text-gain"}`}
       >
         {rate === null
           ? "Not enough data yet"
@@ -193,7 +180,7 @@ function RateDonut({ rate, target }: { rate: number | null; target: number }) {
 async function DashboardContent() {
   await connection();
   const db = await getDb();
-  const [data, waState] = await Promise.all([getDashboardData(db), telegramState(db)]);
+  const data = await getDashboardData(db);
   if (!data)
     return (
       <p className="p-10">
@@ -206,10 +193,24 @@ async function DashboardContent() {
     current,
     baselineRate,
     recent,
+    binToday,
     perIngredient,
     today,
   } = data;
   const now = new Date();
+  const board = await getOrderBoard(db, restaurant, now);
+  // what the AI changed in next week's order: food bought less of, and each supplier's biggest change
+  const orderSavedKg = board.initial.reduce((s, o) => s + o.lines.reduce((t, l) => t + Math.max(0, l.lastWeekKg - l.nextKg), 0), 0);
+  const orderChanges = board.initial
+    .map((o) => {
+      const top = o.lines
+        .filter((l) => l.lastWeekKg > 0 && Math.abs(l.nextKg - l.lastWeekKg) / l.lastWeekKg >= 0.05)
+        .map((l) => ({ supplier: o.supplier.name, name: l.name, pct: Math.round(((l.nextKg - l.lastWeekKg) / l.lastWeekKg) * 100) }))
+        .sort((x, y) => Math.abs(y.pct) - Math.abs(x.pct))[0];
+      return top;
+    })
+    .filter((c) => c !== undefined)
+    .slice(0, 3);
   const short = restaurant.name.split(" ")[0];
   const target = restaurant.targetWasteRate;
   const maxRate = Math.max(target * 1.5, ...series.map((s) => s.rate ?? 0));
@@ -238,6 +239,14 @@ async function DashboardContent() {
     day: "numeric",
     month: "long",
   });
+  const todayKg = binToday.reduce((n, e) => n + e.kg, 0);
+  const todayCost = binToday.reduce((n, e) => n + e.cost, 0);
+  const kgByFood = Object.fromEntries(
+    Object.entries(SCAN_FOODS).map(([key, words]) => [
+      key,
+      perIngredient.filter((p) => words.some((w) => p.name.toLowerCase().includes(w))).reduce((n, p) => n + p.wastedKg, 0),
+    ]),
+  );
   const ripe = [...today.ripe]
     .sort((a, b) => RIPE_ORDER.indexOf(a.slot) - RIPE_ORDER.indexOf(b.slot))
     .slice(0, 3);
@@ -272,174 +281,190 @@ async function DashboardContent() {
       <AutoRefresh />
       <GreenMilestone restaurant={restaurant.name} reduction={reduction} />
 
-      {/* the kitchen photo behind everything, tinted so the cards stay readable */}
-      <div aria-hidden className="fixed inset-0 -z-10 overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/today-kitchen.webp"
-          alt=""
-          className="size-full scale-110 object-cover blur-[7px]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0f2a0c]/75 via-[#1d4f16]/55 to-[#0f2a0c]/80" />
-      </div>
-
-      <main className="mx-auto max-w-[84rem] space-y-5 px-4 py-6 text-ink lg:px-8 lg:py-8">
-        {/* title */}
-        <header className="flex flex-wrap items-center justify-between gap-4 text-white">
-          <div className="flex items-center gap-4">
-            <span
-              aria-hidden
-              className="grid size-12 place-items-center rounded-full bg-white/90 text-ink shadow-lg"
-            >
-              <NavIcon name="today" />
+      <main className="mx-auto max-w-[84rem] space-y-4 px-4 py-4 text-ink lg:px-8 lg:py-5">
+        <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h1 className="font-display text-3xl leading-none sm:text-4xl">
+            {greeting(now)}, {short}
+          </h1>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-ink-soft">
+            <span className="flex items-center gap-1.5 text-ink">
+              <span aria-hidden className="rec-blink size-2 rounded-full bg-tomato" /> LIVE
             </span>
-            <div className="leading-tight">
-              <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl lg:text-6xl">
-                {greeting(now)}, {short}
-              </h1>
-              <p className="mt-1 text-sm text-white/75">{dateLine}</p>
-            </div>
-          </div>
-          <Link
-            href="/orders"
-            className="rounded-full bg-lime px-5 py-2.5 text-sm font-bold text-ink shadow-lg hover:brightness-95"
-          >
-            Fix next week&apos;s order →
-          </Link>
+            <span>BIN_CAM_01</span>
+            <span>{dateLine}</span>
+          </p>
         </header>
 
-        {/* until the owner connects Telegram or chooses to skip it */}
-        {waState === "not_started" && (
-          <section className="flex flex-wrap items-center gap-4 rounded-[1.75rem] bg-white/90 p-4 shadow-sm backdrop-blur lg:max-w-4xl">
-            <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#2AABEE] text-white">
-              <TelegramGlyph className="size-7" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="font-display text-lg font-bold">Connect Telegram</p>
-              <p className="text-sm text-ink-soft">Your own order bot: send next week&apos;s order to each supplier with one tap. About 2 minutes, once.</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <SkipButton className="rounded-full px-4 py-2.5 text-sm font-semibold text-ink-soft hover:text-ink" />
-              <Link href="/telegram" className="rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white hover:bg-ink/90">
-                Set it up →
-              </Link>
+        {/* the first glance: the Earth, the scanner, today's bin and next week's order, in one screen on a laptop */}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:h-[calc(100svh-12.5rem)] lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,0.95fr)] lg:grid-rows-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          {/* your impact, on a turning Earth */}
+          <section
+            aria-labelledby="world-h"
+            className="relative order-4 min-h-[27rem] overflow-hidden rounded-[2rem] bg-ink text-white lg:order-none lg:col-start-1 lg:row-start-1 lg:min-h-0"
+          >
+            <Globe city={restaurant.city} className="absolute inset-x-0 top-10 bottom-28" />
+            <div className="pointer-events-none relative flex h-full flex-col justify-between p-5">
+              <div>
+                <p className="font-mono text-xs text-scan">your impact · {restaurant.city}</p>
+                <h2 id="world-h" className="mt-1 font-display text-2xl">
+                  Less food in the bin
+                </h2>
+              </div>
+              <dl className="-mx-5 -mb-5 grid grid-cols-3 gap-2 bg-gradient-to-t from-ink via-ink/90 to-transparent px-5 pt-10 pb-5">
+                <WorldStat label="Binned · 7 days" value={fmtKg(weekWastedKg)} note={`${fmtEur(weekWasted)} of food`} />
+                <WorldStat
+                  label="Could have stayed out"
+                  value={fmtKg(weekSaveableKg)}
+                  note={`with a better order · ${fmtEur(weekSaveable)}`}
+                  tone="gain"
+                />
+                <WorldStat
+                  label="Since week 1"
+                  value={reduction === null ? "–" : `${reduction > 0 ? "−" : "+"}${Math.abs(reduction)}%`}
+                  note={keptKg > 0.05 ? `${fmtKg(keptKg)} less a week` : undefined}
+                  tone={reduction !== null && reduction > 0 ? "gain" : undefined}
+                />
+                {/* this week's waste limit, as a slim bar */}
+                <div className="col-span-3 mt-1">
+                  <div
+                    role="meter"
+                    aria-label="Waste limit used this week"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.min(100, usedPct)}
+                    className="h-1.5 overflow-hidden rounded-full bg-white/10"
+                  >
+                    <div
+                      className={`h-full rounded-full ${usedPct <= 100 ? "bg-scan" : "bg-[#ff5a3c]"}`}
+                      style={{ width: `${Math.min(100, usedPct)}%` }}
+                    />
+                  </div>
+                  <p className="mt-1 font-mono text-[11px] text-white/55">
+                    {usedPct}% of this week&apos;s waste limit{limitKg !== null && <> · {fmtKg(weekWastedKg)} of ~{fmtKg(limitKg)}</>}
+                  </p>
+                </div>
+              </dl>
             </div>
           </section>
-        )}
 
-        {/* three frosted pills */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:max-w-4xl">
-          <GlassStat
-            icon="wastebasket"
-            label="Food binned · 7 days"
-            value={fmtKg(weekWastedKg)}
-            note={`${fmtEur(weekWasted)} of food`}
-          />
-          <GlassStat
-            icon="seedling"
-            label="Could have stayed out of the bin"
-            value={fmtKg(weekSaveableKg)}
-            note={`with a better order · ${fmtEur(weekSaveable)}`}
-          />
-          <GlassStat
-            icon="leafy-green"
-            label="Waste since week 1"
-            value={
-              reduction === null
-                ? "–"
-                : `${reduction > 0 ? "−" : "+"}${Math.abs(reduction)}%`
-            }
-            note={
-              keptKg > 0.05
-                ? `= ${fmtKg(keptKg)} less food binned a week`
-                : undefined
-            }
+          {/* the scanner: 3D food from the presentation, and the way into the bin camera */}
+          <section
+            aria-labelledby="scan-h"
+            className="relative order-1 min-h-[24rem] overflow-hidden rounded-[2rem] bg-[radial-gradient(ellipse_80%_70%_at_60%_40%,#33363f,#1a1c22_55%,#0c0d10)] text-white lg:order-none lg:col-start-2 lg:row-start-1 lg:min-h-0"
+          >
+            <FoodScan kgByFood={kgByFood} className="absolute inset-x-0 top-12 bottom-32" />
+            <div className="pointer-events-none relative flex h-full flex-col justify-between p-5">
+              <p className="flex items-center gap-3 font-mono text-xs">
+                <span className="flex items-center gap-1.5">
+                  <span aria-hidden className="rec-blink size-2 rounded-full bg-tomato" /> REC
+                </span>
+                <span className="text-white/60">BIN_CAM_01 · scanning</span>
+              </p>
+              <div className="flex flex-col items-center gap-2 text-center">
+                <h2 id="scan-h" className="font-display text-2xl sm:text-3xl">
+                  Scan a throw
+                </h2>
+                <Link
+                  href="/bin"
+                  className="pointer-events-auto flex items-center gap-3 rounded-full bg-lime px-9 py-4 text-lg font-semibold text-white shadow-[0_10px_40px_rgba(51,64,255,0.55)] transition hover:scale-[1.03] hover:brightness-110"
+                >
+                  <span aria-hidden className="relative grid size-3 place-items-center">
+                    <span className="absolute size-3 animate-ping rounded-full bg-white/60 motion-reduce:hidden" />
+                    <span className="size-3 rounded-full bg-white" />
+                  </span>
+                  Scan now
+                </Link>
+                <p className="text-xs text-white/60">Hold it under the bin camera. It names it and weighs it.</p>
+              </div>
+            </div>
+          </section>
+
+          {/* what went in the bin today */}
+          <section
+            aria-labelledby="today-bin-h"
+            className="order-2 flex min-h-0 flex-col rounded-[2rem] bg-white p-5 shadow-sm lg:order-none lg:col-start-3 lg:row-span-2 lg:row-start-1"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="today-bin-h" className="font-display text-2xl">
+                In the bin today
+              </h2>
+              <span className="font-mono text-xs text-ink-soft">
+                {binToday.length} {binToday.length === 1 ? "throw" : "throws"}
+              </span>
+            </div>
+            {binToday.length === 0 ? (
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-4 text-center">
+                <Bin3D className="h-48 w-full max-w-[16rem] lg:h-auto lg:max-h-[18rem] lg:min-h-[9rem] lg:flex-1" />
+                <div className="mt-2">
+                  <p className="text-ink-soft">Nothing in the bin yet today.</p>
+                  <Link href="/bin" className="mt-2 inline-block font-semibold text-lime hover:underline">
+                    Open the bin camera →
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <ul className="mt-3 min-h-0 flex-1 divide-y divide-steel-dark overflow-y-auto">
+                {binToday.map((e) => (
+                  <li key={e.id} className="flex items-center gap-3 py-2.5">
+                    <FoodIcon name={e.label} size={36} className="shrink-0" />
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block truncate font-semibold">{e.label}</span>
+                      <span className="block font-mono text-[11px] text-ink-soft">
+                        {clock(e.loggedAt)} · {e.source === "manual" ? "by hand" : "camera"}
+                      </span>
+                    </span>
+                    <span className="text-right leading-tight">
+                      <span className="block font-display text-lg tabular-nums">{fmtAmount(e.kg, e.unit)}</span>
+                      <span className="block text-[11px] text-ink-soft">{fmtEur(e.cost)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-3 border-t border-steel-dark pt-3">
+              <p className="flex items-baseline justify-between">
+                <span className="text-sm text-ink-soft">Total today</span>
+                <span className="font-display text-3xl tabular-nums">{fmtKg(todayKg)}</span>
+              </p>
+              <p className="text-right text-xs text-ink-soft">
+                {fmtEur(todayCost)} of food · ≈ {fmtKg(co2eOf(todayKg))} CO₂e
+              </p>
+            </div>
+          </section>
+
+          {/* next week's order, drafted from past orders and the bin, sent on Telegram */}
+          <OrderAutopilot
+            savedKg={orderSavedKg}
+            changes={orderChanges}
+            connected={board.telegram.connected}
+            className="order-3 lg:order-none lg:col-span-2 lg:col-start-1 lg:row-start-2"
           />
         </div>
 
-        {/* the main white card: waste limit used + what's ripe + log a throw */}
-        <section
-          aria-labelledby="budget-h"
-          className="grid gap-4 rounded-[2rem] bg-white p-4 shadow-2xl lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:p-5"
-        >
-          <div className="flex items-center gap-4 rounded-[1.5rem] bg-row p-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/food/wastebasket.png"
-              alt=""
-              className="size-24 shrink-0 drop-shadow-xl lg:size-28"
-            />
-            <div className="min-w-0">
-              <span
-                className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${usedPct <= 100 ? "bg-lime text-ink" : "bg-tomato text-white"}`}
-              >
-                {usedPct <= 100 ? "Under target" : "Over target"}
-              </span>
-              <p
-                id="budget-h"
-                className="mt-1 font-display text-7xl leading-none font-light tabular-nums"
-              >
-                {usedPct}
-                <span className="text-3xl">%</span>
-              </p>
-              <p className="text-sm text-ink-soft">
-                of your waste limit used
-                <span className="block text-xs">
-                  {fmtKg(weekWastedKg)} in the bin
-                  {limitKg !== null && <> of ~{fmtKg(limitKg)} this week</>}
-                </span>
-                <span className="mt-1 block text-xs font-semibold text-basil">
-                  ≈ {fmtKg(co2eOf(weekWastedKg))} CO₂e from food in the bin
-                </span>
-              </p>
-            </div>
-          </div>
-
-          <ul
-            className="grid grid-cols-2 gap-3"
-            aria-label="Ripe on your schedule"
-          >
-            {ripe.map((c, j) => (
-              <li
-                key={`${c.ingredientId}-${c.arrived.toISOString()}`}
-                className={`flex flex-col items-start gap-2 rounded-[1.25rem] p-3 sm:flex-row sm:items-center ${TILE_TINT[(c.ingredientId + j) % TILE_TINT.length]}`}
-              >
-                <FoodIcon
-                  name={c.name}
-                  category={c.category}
-                  size={52}
-                  className="shrink-0 drop-shadow-lg"
-                />
-                <span className="min-w-0 leading-tight">
-                  <span className="block truncate font-semibold">{c.name}</span>
-                  <span className="block text-xs text-ink-soft">
-                    {fmtAmount(c.kg, c.unit)}
-                  </span>
-                  <span className="block text-[11px] font-semibold text-basil">
-                    {RIPE_WORD[c.slot]}
-                  </span>
-                  <span className="block text-[11px] text-ink-soft">
-                    {goesOff(c.badAt, now)}
-                  </span>
-                </span>
-              </li>
-            ))}
-            <li className={ripe.length % 2 === 0 ? "col-span-2" : ""}>
-              <Link
-                href="/bin"
-                className="flex h-full min-h-20 items-center justify-center gap-2 rounded-[1.25rem] bg-lime p-3 font-semibold text-ink hover:brightness-95"
-              >
-                <span
-                  aria-hidden
-                  className="grid size-8 place-items-center rounded-full border-2 border-ink text-lg leading-none"
+        {/* fruit to use first */}
+        {ripe.length > 0 && (
+          <section aria-labelledby="ripe-h" className="rounded-[2rem] bg-white p-5 shadow-sm">
+            <h2 id="ripe-h" className="font-display text-xl">
+              Use these first
+            </h2>
+            <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+              {ripe.map((c, j) => (
+                <li
+                  key={`${c.ingredientId}-${c.arrived.toISOString()}`}
+                  className={`flex items-center gap-3 rounded-[1.25rem] p-3 ${TILE_TINT[(c.ingredientId + j) % TILE_TINT.length]}`}
                 >
-                  +
-                </span>
-                Log a throw
-              </Link>
-            </li>
-          </ul>
-        </section>
+                  <FoodIcon name={c.name} category={c.category} size={52} className="shrink-0 drop-shadow-lg" />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block truncate font-semibold">{c.name}</span>
+                    <span className="block text-xs text-ink-soft">{fmtAmount(c.kg, c.unit)}</span>
+                    <span className="block text-[11px] font-semibold text-basil">{RIPE_WORD[c.slot]}</span>
+                    <span className="block text-[11px] text-ink-soft">{goesOff(c.badAt, now)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* days left + this week's rate */}
         <div className="grid items-start gap-5 lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_17rem]">
@@ -450,7 +475,7 @@ async function DashboardContent() {
         {/* the week, in money */}
         <section
           aria-labelledby="money"
-          className="rounded-[1.75rem] bg-ink/85 p-5 text-white shadow-lg backdrop-blur-md lg:p-7"
+          className="rounded-[1.75rem] bg-ink p-5 text-white shadow-lg lg:p-7"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="money" className="font-display text-lg font-extrabold">
@@ -458,10 +483,10 @@ async function DashboardContent() {
             </h2>
             <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-white/70">
               <span>
-                <span className="text-[#ff8a70]">━</span> Thrown away
+                <span className="text-[#ff5a3c]">━</span> Thrown away
               </span>
               <span>
-                <span className="text-lime">━</span> Could have been saved
+                <span className="text-gain">━</span> Could have been saved
               </span>
             </p>
           </div>
@@ -483,7 +508,7 @@ async function DashboardContent() {
                 style={{ bottom: `${(target / maxRate) * 100}%` }}
                 aria-hidden
               >
-                <span className="absolute -top-6 right-0 rounded-full bg-ink px-2 py-0.5 text-[11px] font-semibold text-lime">
+                <span className="absolute -top-6 right-0 rounded-full bg-ink px-2 py-0.5 text-[11px] font-semibold text-scan">
                   target {fmtPct(target)}
                 </span>
               </div>

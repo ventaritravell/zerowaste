@@ -70,7 +70,7 @@ export function ConnectForm({ canSave, receives }: { canSave: boolean; receives:
       )}
       <button
         disabled={busy || !canSave}
-        className="w-full rounded-full bg-[#25D366] py-3 font-bold text-ink hover:brightness-95 disabled:opacity-50"
+        className="w-full rounded-full bg-[#25D366] py-3 font-bold text-ink hover:brightness-110 disabled:opacity-50"
       >
         {busy ? "Checking with Meta…" : "Connect WhatsApp"}
       </button>

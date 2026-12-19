@@ -70,10 +70,10 @@ export function Seal({ certified, rateLabel, className = "" }: { certified: bool
       {/* inner hairline, like the raised metal line on an enamel pin */}
       <path d={SHIELD} transform={at(0.84)} fill="none" stroke="url(#rim)" strokeWidth="1.6" />
 
-      <text x="120" y="54" textAnchor="middle" fontFamily="var(--font-oswald), sans-serif" fontSize="17" fontWeight="600" letterSpacing="3" fill="#eef2ec">
+      <text x="120" y="54" textAnchor="middle" fontFamily="var(--font-inter-tight), sans-serif" fontSize="17" fontWeight="600" letterSpacing="3" fill="#eef2ec">
         ZERO-WASTE
       </text>
-      <text x="120" y="71" textAnchor="middle" fontFamily="var(--font-oswald), sans-serif" fontSize="9" fontWeight="500" letterSpacing="3.5" fill={c.accent}>
+      <text x="120" y="71" textAnchor="middle" fontFamily="var(--font-inter-tight), sans-serif" fontSize="9" fontWeight="500" letterSpacing="3.5" fill={c.accent}>
         {certified ? "CERTIFIED KITCHEN" : "IN PROGRESS"}
       </text>
       <Sparkle x={62} y={100} s={7} fill={c.star} />
@@ -94,7 +94,7 @@ export function Seal({ certified, rateLabel, className = "" }: { certified: bool
       <path d="M30 214 L54 214 L54 246 L30 246 L40 230 Z" fill={c.ribbonDark} />
       <path d="M210 214 L186 214 L186 246 L210 246 L200 230 Z" fill={c.ribbonDark} />
       <rect x="48" y="206" width="144" height="36" rx="4" fill={c.ribbon} stroke={c.vein} strokeWidth="1.4" />
-      <text x="120" y="231" textAnchor="middle" fontFamily="var(--font-oswald), sans-serif" fontSize="22" fontWeight="700" fill={c.text}>
+      <text x="120" y="231" textAnchor="middle" fontFamily="var(--font-inter-tight), sans-serif" fontSize="22" fontWeight="700" fill={c.text}>
         {rateLabel}{" "}
         <tspan fontSize="9" fontWeight="500" letterSpacing="1.5">
           WASTED

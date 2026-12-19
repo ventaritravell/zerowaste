@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { ingredients, orders, suppliers } from "@/db/schema";
+import { suppliers } from "@/db/schema";
 import { getForecast, getPastOrders } from "@/db/queries";
 import { currentRestaurant } from "@/server/restaurant";
 import { shiftWeek } from "@/domain/week";
@@ -13,11 +13,10 @@ import { PageIntro } from "@/components/PageIntro";
 import { FoodIcon } from "@/components/FoodIcon";
 import { PageLoading } from "@/components/PageLoading";
 import { Card, Pill, StatTile } from "@/components/ui";
-import { OrderPanel, type OrderView } from "./OrderPanel";
+import { OrderPanel } from "./OrderPanel";
 import { PastOrders } from "./PastOrders";
 import { WhatsappChat } from "./WhatsappChat";
-import { supplierLinks, telegramState } from "@/server/telegram";
-import { getIncomingOrders } from "@/server/incoming";
+import { getOrderBoard } from "@/server/orderBoard";
 
 /** Where the order is: four steps joined by dotted lines. */
 function Tracker({ steps }: { steps: { label: string; done: boolean }[] }) {
@@ -56,28 +55,15 @@ async function OrdersContent() {
   if (!rest) return <p className="p-10">No restaurant found. Run <code>npm run db:seed</code>.</p>;
   const now = new Date();
   const nextWeek = shiftWeek(now, 1);
-  const [sups, past, forecast, ings, rows] = await Promise.all([
+  const [sups, past, forecast, board] = await Promise.all([
     db.select().from(suppliers).where(eq(suppliers.restaurantId, rest.id)).orderBy(asc(suppliers.name)),
     getPastOrders(db, rest.id, now),
     getForecast(db, rest.id, now),
-    db.select().from(ingredients).where(eq(ingredients.restaurantId, rest.id)),
-    db
-      .select({ order: orders, supplier: suppliers })
-      .from(orders)
-      .innerJoin(suppliers, eq(suppliers.id, orders.supplierId))
-      .where(and(eq(orders.restaurantId, rest.id), eq(orders.weekStart, nextWeek))),
+    getOrderBoard(db, rest, now),
   ]);
-  const price = new Map(ings.map((i) => [i.id, i.pricePerKg]));
-  const [tgState, tgLinks, incoming] = await Promise.all([telegramState(db, rest.slug), supplierLinks(db, rest.slug), getIncomingOrders(db, rest.id, now)]);
+  const { telegram, incoming, initial } = board;
+  const price = new Map(board.ings.map((i) => [i.id, i.pricePerKg]));
   const wasteRate = Object.fromEntries(forecast.map((f) => [f.ingredientId, f.wasteRate]));
-  const telegram = { connected: tgState === "connected", links: Object.fromEntries(tgLinks.map((l) => [l.id, { link: l.link, linked: l.linked }])) };
-  const initial: OrderView[] = rows.map(({ order, supplier }) => ({
-    id: order.id,
-    status: order.status,
-    weekStart: order.weekStart.toISOString(),
-    lines: order.lines,
-    supplier: { id: supplier.id, name: supplier.name, email: supplier.email, phone: supplier.phone },
-  }));
 
   const binned = forecast
     .filter((f) => f.wastedKg > 0)
@@ -138,7 +124,7 @@ async function OrdersContent() {
           <PageIntro picture="/food/shopping-cart.png" title="Orders">
             Next week&apos;s supplier order, worked out from what you used and what went in the bin.
           </PageIntro>
-          <a href="#send" className="rounded-full bg-lime px-6 py-3 font-bold text-ink shadow-sm hover:brightness-95">
+          <a href="#send" className="rounded-full bg-lime px-6 py-3 font-bold text-white shadow-sm hover:brightness-110">
             {initial.length ? "Review & send →" : "Make the order →"}
           </a>
         </div>

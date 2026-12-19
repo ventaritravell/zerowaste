@@ -54,7 +54,7 @@ export function TokenForm({ canSave, connected }: { canSave: boolean; connected:
           {error}
         </p>
       )}
-      <button disabled={busy} className="w-full rounded-full bg-[#2AABEE] py-3 font-bold text-white hover:brightness-95 disabled:opacity-50">
+      <button disabled={busy} className="w-full rounded-full bg-[#2AABEE] py-3 font-bold text-white hover:brightness-110 disabled:opacity-50">
         {busy ? "Checking with Telegram…" : connected ? "Change bot" : "Connect Telegram"}
       </button>
     </form>

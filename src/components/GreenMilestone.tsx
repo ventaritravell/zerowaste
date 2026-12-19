@@ -70,7 +70,7 @@ export function GreenMilestone({ restaurant, reduction }: { restaurant: string; 
             </span>
           </div>
           <div>
-            <p className="text-sm font-semibold text-lime">Green restaurant milestone</p>
+            <p className="text-sm font-semibold text-scan">Green restaurant milestone</p>
             <h2 id="green-title" className="mt-1 font-display text-2xl leading-tight font-black sm:text-3xl">
               {restaurant} may now qualify for Certified Green Restaurant®
             </h2>
@@ -120,7 +120,7 @@ export function GreenMilestone({ restaurant, reduction }: { restaurant: string; 
               href="https://www.dinegreen.com/certification-standards"
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-full bg-ink px-5 py-3 text-center text-sm font-semibold text-lime hover:bg-ink/90"
+              className="rounded-full bg-ink px-5 py-3 text-center text-sm font-semibold text-white hover:bg-ink/90"
             >
               See the certification standards ↗
             </a>

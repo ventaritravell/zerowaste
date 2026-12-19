@@ -30,7 +30,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   return (
     <li className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4 pb-8 last:pb-0">
       <span aria-hidden className="absolute top-10 bottom-0 left-5 w-px bg-ink/10 [li:last-child_&]:hidden" />
-      <span className="relative grid size-10 place-items-center rounded-full bg-ink font-display text-lg font-bold text-lime">{n}</span>
+      <span className="relative grid size-10 place-items-center rounded-full bg-ink font-display text-lg font-bold text-scan">{n}</span>
       <div className="min-w-0 pt-1.5">
         <h3 className="font-display text-xl font-bold">{title}</h3>
         <div className="mt-2 space-y-2 text-[15px] leading-relaxed text-ink-soft">{children}</div>

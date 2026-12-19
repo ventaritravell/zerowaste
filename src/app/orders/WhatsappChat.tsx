@@ -135,7 +135,7 @@ function Bubble({ m, suppliers, onChange }: { m: Message; suppliers: Array<{ id:
                 <li key={i} className="flex justify-between gap-4">
                   <span>
                     {l.name}
-                    {l.isNew && <span className="ml-1 rounded bg-lime px-1 text-[10px] font-semibold">new</span>}
+                    {l.isNew && <span className="ml-1 rounded bg-lime px-1 text-[10px] font-semibold text-white">new</span>}
                   </span>
                   <span>
                     {fmtQty(l.kg, l.unit)} · {day(l.date)}

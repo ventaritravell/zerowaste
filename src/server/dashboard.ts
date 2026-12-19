@@ -6,7 +6,7 @@ import {
   getRecentLogs,
   getWeekSeries,
 } from "@/db/queries";
-import { atWeekTime, shiftWeek } from "@/domain/week";
+import { atWeekTime, dayStart, shiftWeek } from "@/domain/week";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { deliveries, wasteLogs } from "@/db/schema";
 import { getForecast } from "@/db/queries";
@@ -102,11 +102,12 @@ import { currentRestaurant, restaurantIngredients } from "./restaurant";
 export async function getDashboardData(db: Db, now = new Date()) {
   const rest = await currentRestaurant(db);
   if (!rest) return null;
-  const [series, baselineRate, kgAvoided, recent, perIngredient, catalog] = await Promise.all([
+  const [series, baselineRate, kgAvoided, recent, binToday, perIngredient, catalog] = await Promise.all([
     getWeekSeries(db, rest.id, 4, now),
     getBaselineRate(db, rest.id),
     getKgAvoided(db, rest.id),
     getRecentLogs(db, rest.id, 12),
+    getRecentLogs(db, rest.id, 100, dayStart(now)),
     getIngredientWeeks(db, rest.id, shiftWeek(now, 0)),
     restaurantIngredients(db, rest.id),
   ]);
@@ -119,6 +120,7 @@ export async function getDashboardData(db: Db, now = new Date()) {
     baselineRate,
     kgAvoided,
     recent: recent.map((r) => ({ ...r, loggedAt: r.loggedAt.toISOString() })),
+    binToday: binToday.map((r) => ({ ...r, loggedAt: r.loggedAt.toISOString() })),
     perIngredient: perIngredient.filter((r) => r.wastedCost > 0).sort((a, b) => b.wastedCost - a.wastedCost),
     catalog: catalog.map((c) => ({ id: c.id, name: c.name, pricePerKg: c.pricePerKg, unit: c.unit })),
     today,

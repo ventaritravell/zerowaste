@@ -238,7 +238,7 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
           className="absolute right-4 top-4 rounded-2xl bg-black/60 px-4 py-2 text-right text-white backdrop-blur hover:bg-black/75"
         >
           <span className="block text-[11px] text-white/65">Food binned this week</span>
-          <span key={totalKg.toFixed(2)} className="bump block font-display text-2xl font-extrabold text-lime tabular-nums">
+          <span key={totalKg.toFixed(2)} className="bump block font-display text-2xl font-extrabold text-scan tabular-nums">
             {fmtKg(totalKg)}
           </span>
           <span className="block text-[11px] text-white/65 tabular-nums">{fmtEur(total)} of food</span>
@@ -275,11 +275,11 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
             }}
             disabled={!ready}
             aria-pressed={auto}
-            className={`flex items-center gap-3 whitespace-nowrap rounded-full px-7 py-4 font-display text-xl font-black uppercase sm:px-10 sm:text-2xl tracking-wide shadow-lg shadow-black/30 transition active:scale-[0.98] disabled:opacity-50 ${
-              auto ? "bg-white text-ink hover:bg-white/90" : "bg-lime text-ink hover:brightness-95"
+            className={`flex items-center gap-3 whitespace-nowrap rounded-full px-7 py-4 font-display text-xl font-black sm:px-10 sm:text-2xl shadow-lg shadow-black/30 transition active:scale-[0.98] disabled:opacity-50 ${
+              auto ? "bg-white text-ink hover:bg-white/90" : "bg-lime text-white hover:brightness-110"
             }`}
           >
-            <span aria-hidden className={`size-3.5 rounded-full ${auto ? "animate-pulse bg-tomato" : "bg-ink"}`} />
+            <span aria-hidden className={`size-3.5 rounded-full ${auto ? "animate-pulse bg-tomato" : "bg-white"}`} />
             {auto ? "Auto-log on · tap to stop" : "Start auto-log"}
           </button>
           <p className="text-xs text-white/70">
@@ -313,7 +313,7 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
       <div className="mx-auto grid max-w-[90rem] gap-4 px-4 py-6 lg:grid-cols-[1.4fr_1fr_1fr] lg:px-6">
         <section ref={shiftRef} className="scroll-mt-20 rounded-[1.75rem] bg-white px-5 py-4 text-sm shadow-sm" aria-label="This session">
           <div className="flex items-baseline justify-between">
-            <h2 className="font-display text-lg font-extrabold uppercase tracking-wide">This shift</h2>
+            <h2 className="font-display text-lg font-extrabold">This shift</h2>
             <span className="text-xs text-ink-soft">
               {items.length} logged · this week {fmtKg(totalKg)} binned
             </span>
@@ -361,7 +361,7 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
           />
         </div>
         <div className="rounded-[1.75rem] bg-white p-5 text-sm shadow-sm">
-          <h2 className="font-display text-lg font-bold uppercase tracking-wide">Getting a good weight</h2>
+          <h2 className="font-display text-lg font-bold">Getting a good weight</h2>
           <ul className="mt-2 space-y-1.5 text-ink-soft">
             <li>✋ Keep your hand in the shot: it&apos;s the ruler for size.</li>
             <li>🍌 Spread pieces out so each one can be counted.</li>
@@ -398,7 +398,7 @@ function FirstTimeTip() {
       <ol className="mt-2 grid gap-2 text-sm sm:grid-cols-3">
         {["Tap Start auto-log once", "Hold each food over the bin, in your hand, then drop it", "Scroll down to check the name and weight"].map((t, i) => (
           <li key={t} className="flex gap-2 rounded-2xl bg-row p-2.5">
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-xs font-bold text-lime">{i + 1}</span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-xs font-bold text-scan">{i + 1}</span>
             {t}
           </li>
         ))}
@@ -530,7 +530,7 @@ function ManualLog({
       onSubmit={submit}
       className={`rounded-[1.75rem] border p-5 ${highlight ? "border-tomato bg-tomato-soft/40" : "border-transparent bg-white shadow-sm"}`}
     >
-      <h2 className="font-display text-lg font-bold uppercase tracking-wide">Log by hand</h2>
+      <h2 className="font-display text-lg font-bold">Log by hand</h2>
       <div className="mt-2 flex flex-wrap gap-2">
         <select
           ref={selectRef}

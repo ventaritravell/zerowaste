@@ -1,26 +1,31 @@
 @import "tailwindcss";
 
 /*
-  Fresh-produce palette: lime for the live numbers, deep forest green for text and controls,
-  pale sage page, white rounded cards. Red is kept only for money lost.
+  Same look as the presentation page (public/story.html): cool grey-lilac page, near-black panels,
+  electric blue for actions, coral for food lost, green for food saved. Inter Tight for text and
+  headings, IBM Plex Mono for numbers and labels. Token names are kept from the first palette
+  ("lime" is now the blue accent, "scan" the lighter blue used on dark panels).
 */
 @theme {
-  --color-steel: #eef1e3;
-  --color-steel-dark: #dde3cd;
-  --color-row: #f2f4ec;
-  --color-ink: #133311;
-  --color-ink-soft: #5d6a57;
+  --color-steel: #eff0f7;
+  --color-steel-dark: #e3e5ee;
+  --color-row: #f4f5fa;
+  --color-ink: #0b0d12;
+  --color-ink-2: #151822;
+  --color-ink-soft: #5b5f70;
   --color-ticket: #ffffff;
-  --color-lime: #c5e81e;
-  --color-lime-soft: #eef8c8;
-  --color-tomato: #c8432b;
-  --color-tomato-soft: #fbe6df;
-  --color-basil: #3f7d10;
-  --color-basil-soft: #eef8c8;
-  --font-display: var(--font-oswald), "Arial Narrow", sans-serif;
-  --font-sans: var(--font-public), system-ui, sans-serif;
+  --color-lime: #3340ff;
+  --color-lime-soft: #e8eaff;
+  --color-scan: #8f97ff;
+  --color-gain: #3ddc84;
+  --color-tomato: #f04e30;
+  --color-tomato-soft: #ffe9e4;
+  --color-basil: #0e8f4b;
+  --color-basil-soft: #dcf6e8;
+  --font-display: var(--font-inter-tight), "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-inter-tight), "Helvetica Neue", Arial, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
-  --font-robot: var(--font-share-tech), ui-monospace, monospace;
+  --font-robot: var(--font-plex-mono), ui-monospace, monospace;
 }
 
 body {
@@ -33,7 +38,7 @@ body {
 .ticket {
   background: var(--color-ticket);
   border-radius: 1.75rem;
-  box-shadow: 0 1px 2px rgb(19 51 17 / 0.05), 0 12px 32px -18px rgb(19 51 17 / 0.3);
+  box-shadow: 0 1px 2px rgb(11 13 18 / 0.04), 0 12px 32px -20px rgb(11 13 18 / 0.22);
   padding-bottom: 1.25rem;
 }
 
@@ -89,21 +94,15 @@ body {
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(12px) scale(0.96) } to { opacity: 1; transform: none } }
 
-/* app shell: room for the PC sidebar and the phone tab bar */
+/* app shell: room under the page for the menu bar along the bottom */
 body:has(.kitchen-shell) {
-  padding-bottom: 5.5rem;
-}
-@media (min-width: 64rem) {
-  body:has(.kitchen-shell) {
-    padding-left: 15rem;
-    padding-bottom: 0;
-  }
+  padding-bottom: 6rem;
 }
 
-/* Poster-style headings: tall condensed capitals, like a market price card */
+/* Headings and big numbers, as on the presentation: Inter Tight, medium weight, tight tracking, normal case */
 .font-display {
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
+  font-weight: 500;
+  letter-spacing: -0.035em;
 }
 
 /* Camcorder REC dot: on for a beat, off for a beat */
@@ -152,4 +151,21 @@ body:has(.kitchen-shell) {
 .receipt-in { animation: receipt-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) {
   .receipt-in { animation: none; }
+}
+
+/* Today's AI order block: the three sources light up in turn, then flow into the prediction */
+@keyframes ai-source {
+  0%, 60%, 100% { box-shadow: 0 1px 2px rgb(11 13 18 / 0.06); }
+  20% { box-shadow: 0 0 0 2px var(--color-lime), 0 6px 18px rgb(51 64 255 / 0.25); }
+}
+.ai-source { animation: ai-source 2.4s ease-in-out infinite; }
+@keyframes ai-flow { to { background-position: 24px 0; } }
+.ai-flow {
+  background: repeating-linear-gradient(90deg, var(--color-lime) 0 8px, transparent 8px 12px);
+  animation: ai-flow 0.8s linear infinite;
+}
+@keyframes ai-spark { 50% { opacity: 0.35; transform: scale(0.8) rotate(45deg); } }
+.ai-spark { display: inline-block; animation: ai-spark 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .ai-source, .ai-flow, .ai-spark { animation: none; }
 }

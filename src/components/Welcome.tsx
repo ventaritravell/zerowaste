@@ -112,11 +112,11 @@ export function Welcome({ restaurant }: { restaurant: string }) {
               ))}
             </div>
             {last ? (
-              <Link ref={nextRef as never} href="/" onClick={close} className="rounded-full bg-ink px-5 py-3 text-sm font-semibold text-lime hover:bg-ink/90">
+              <Link ref={nextRef as never} href="/" onClick={close} className="rounded-full bg-ink px-5 py-3 text-sm font-semibold text-white hover:bg-ink/90">
                 See today →
               </Link>
             ) : (
-              <button ref={nextRef} type="button" onClick={() => setStep(step + 1)} className="rounded-full bg-ink px-5 py-3 text-sm font-semibold text-lime hover:bg-ink/90">
+              <button ref={nextRef} type="button" onClick={() => setStep(step + 1)} className="rounded-full bg-ink px-5 py-3 text-sm font-semibold text-white hover:bg-ink/90">
                 Next →
               </button>
             )}

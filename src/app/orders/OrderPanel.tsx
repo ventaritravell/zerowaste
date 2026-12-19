@@ -72,10 +72,7 @@ export function OrderPanel({
   }
 
   async function accept(id: number) {
-    const res = await fetch(`/api/orders/${id}/accept`, {
-      method: "POST",
-    }).catch(() => null);
-    if (res && !res.ok && res.status !== 409) return;
+    if (!(await acceptOrder(id))) return;
     setOrders((prev) =>
       prev.map((o) => (o.id === id ? { ...o, status: "accepted" } : o)),
     );
@@ -164,32 +161,17 @@ export const BARS = [
   1, 2, 3, 1, 1, 2,
 ];
 
-function Receipt({
-  order,
-  prices,
-  restaurantName,
-  telegram,
-  onSent,
-}: {
-  order: OrderView;
-  prices: Record<number, number>;
-  restaurantName: string;
-  telegram: TelegramInfo;
-  onSent: () => void;
-}) {
+/**
+ * The one action on an order: send it to the supplier on Telegram, then mark it booked.
+ * With the bot connected and the supplier linked it sends directly; otherwise it opens Telegram
+ * with the order typed in. Orders and Today both use this.
+ */
+export function useSendOrder(order: OrderView, restaurantName: string, telegram: TelegramInfo, onSent: () => void) {
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const link = telegram.links[order.supplier.id];
   const direct = telegram.connected && !!link?.linked;
   const sent = order.status === "accepted";
-
-  const lines = order.lines.filter((l) => l.nextKg > 0);
-  const priceOf = (l: OrderLine) => prices[l.ingredientId] ?? 0;
-  const usual = order.lines.reduce((s, l) => s + l.lastWeekKg * priceOf(l), 0);
-  const total = order.lines.reduce((s, l) => s + l.nextKg * priceOf(l), 0);
-  const cut = usual - total;
-  const kgCut = order.lines.reduce((s, l) => s + l.lastWeekKg - l.nextKg, 0);
-  const savedKg = order.lines.reduce((s, l) => s + l.savedKg, 0);
   const message = orderMessage(
     order.supplier.name,
     restaurantName,
@@ -197,7 +179,6 @@ function Receipt({
     order.lines.map((l) => ({ ...l, unit: l.unit ?? "kg" })),
   );
 
-  /** The one action: send the order to the supplier on Telegram, then mark it booked. */
   async function send() {
     setNote(null);
     if (!direct) {
@@ -229,17 +210,48 @@ function Receipt({
     });
   }
 
+  return { sending, note, send, direct, sent, link };
+}
+
+/** Marks an order booked on the server; a second accept (409) counts as booked too. */
+export async function acceptOrder(id: number) {
+  const res = await fetch(`/api/orders/${id}/accept`, { method: "POST" }).catch(() => null);
+  return !(res && !res.ok && res.status !== 409);
+}
+
+function Receipt({
+  order,
+  prices,
+  restaurantName,
+  telegram,
+  onSent,
+}: {
+  order: OrderView;
+  prices: Record<number, number>;
+  restaurantName: string;
+  telegram: TelegramInfo;
+  onSent: () => void;
+}) {
+  const { sending, note, send, direct, sent } = useSendOrder(order, restaurantName, telegram, onSent);
+  const lines = order.lines.filter((l) => l.nextKg > 0);
+  const priceOf = (l: OrderLine) => prices[l.ingredientId] ?? 0;
+  const usual = order.lines.reduce((s, l) => s + l.lastWeekKg * priceOf(l), 0);
+  const total = order.lines.reduce((s, l) => s + l.nextKg * priceOf(l), 0);
+  const cut = usual - total;
+  const kgCut = order.lines.reduce((s, l) => s + l.lastWeekKg - l.nextKg, 0);
+  const savedKg = order.lines.reduce((s, l) => s + l.savedKg, 0);
+
   return (
     <article
       className="mx-auto max-w-xl"
       aria-label={`Order for ${order.supplier.name}`}
     >
       {/* the printer the order comes out of */}
-      <div className="relative z-10 flex h-14 items-center rounded-2xl bg-[#1c211c] px-6 shadow-lg">
+      <div className="relative z-10 flex h-14 items-center rounded-2xl bg-ink-2 px-6 shadow-lg">
         <div className="h-2.5 flex-1 rounded-full bg-black" />
         <span
           aria-hidden
-          className={`ml-4 size-2.5 rounded-full ${sent ? "bg-[#3ddc84] shadow-[0_0_8px_#3ddc84]" : "rec-blink bg-lime shadow-[0_0_8px_#c5e81e]"}`}
+          className={`ml-4 size-2.5 rounded-full ${sent ? "bg-[#3ddc84] shadow-[0_0_8px_#3ddc84]" : "rec-blink bg-lime shadow-[0_0_8px_#3340ff]"}`}
         />
       </div>
 
@@ -370,7 +382,7 @@ function Receipt({
               <path
                 d="M0 0 L7 8 L14 0"
                 fill="#f6f3e7"
-                stroke="#133311"
+                stroke="#0b0d12"
                 strokeOpacity="0.7"
                 strokeWidth="1.5"
                 strokeLinejoin="miter"
@@ -386,7 +398,7 @@ function Receipt({
         <button
           onClick={send}
           disabled={sending}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-[#2AABEE] py-3.5 text-base font-bold text-white shadow-sm hover:brightness-95 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-full bg-[#2AABEE] py-3.5 text-base font-bold text-white shadow-sm hover:brightness-110 disabled:opacity-60"
         >
           <TelegramGlyph className="size-5" />
           {sending

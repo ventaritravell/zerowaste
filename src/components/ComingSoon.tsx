@@ -12,7 +12,7 @@ export function ComingSoon({ title, text, icon, className = "" }: { title: strin
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 font-semibold">
           {title}
-          <span className="rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold tracking-widest text-lime uppercase">Coming soon</span>
+          <span className="rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold tracking-widest text-scan uppercase">Coming soon</span>
         </p>
         <p className="text-sm text-ink-soft">{text}</p>
       </div>

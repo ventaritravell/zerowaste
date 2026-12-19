@@ -95,11 +95,11 @@ export function IncomingTicket({
 
   return (
     <article className="mx-auto max-w-xl" aria-label={`${supplierName}'s order for ${day}`}>
-      <div className="relative z-10 flex h-14 items-center rounded-2xl bg-[#1c211c] px-6 shadow-lg">
+      <div className="relative z-10 flex h-14 items-center rounded-2xl bg-ink-2 px-6 shadow-lg">
         <div className="h-2.5 flex-1 rounded-full bg-black" />
         <span
           aria-hidden
-          className={`ml-4 size-2.5 rounded-full ${sent ? "bg-[#3ddc84] shadow-[0_0_8px_#3ddc84]" : "rec-blink bg-lime shadow-[0_0_8px_#c5e81e]"}`}
+          className={`ml-4 size-2.5 rounded-full ${sent ? "bg-[#3ddc84] shadow-[0_0_8px_#3ddc84]" : "rec-blink bg-lime shadow-[0_0_8px_#3340ff]"}`}
         />
       </div>
 
@@ -199,7 +199,7 @@ export function IncomingTicket({
         <svg aria-hidden className="absolute -bottom-[9px] -left-[1.5px] h-[10px] w-[calc(100%+3px)]" preserveAspectRatio="none">
           <defs>
             <pattern id={`teeth-in-${incoming.messageId}`} width="14" height="10" patternUnits="userSpaceOnUse">
-              <path d="M0 0 L7 8 L14 0" fill="#f6f3e7" stroke="#133311" strokeOpacity="0.7" strokeWidth="1.5" strokeLinejoin="miter" />
+              <path d="M0 0 L7 8 L14 0" fill="#f6f3e7" stroke="#0b0d12" strokeOpacity="0.7" strokeWidth="1.5" strokeLinejoin="miter" />
             </pattern>
           </defs>
           <rect width="100%" height="10" fill={`url(#teeth-in-${incoming.messageId})`} />
@@ -239,7 +239,7 @@ export function IncomingTicket({
           <button
             onClick={send}
             disabled={sending}
-            className="flex items-center justify-center gap-2 rounded-full bg-[#2AABEE] py-3.5 text-base font-bold text-white shadow-sm hover:brightness-95 disabled:opacity-60"
+            className="flex items-center justify-center gap-2 rounded-full bg-[#2AABEE] py-3.5 text-base font-bold text-white shadow-sm hover:brightness-110 disabled:opacity-60"
           >
             <TelegramGlyph className="size-5" />
             {sending ? "Sending…" : sent ? "Send it again" : adjusted ? `Send adjusted order to ${supplierName}` : `Send order to ${supplierName}`}

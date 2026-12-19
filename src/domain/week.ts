@@ -46,3 +46,9 @@ export function atWeekTime(start: Date, days: number, hours: number): Date {
   const target = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() + days, hours);
   return fromMadridWallClock(new Date(target));
 }
+
+/** 00:00 Europe/Madrid of the day containing `d`. */
+export function dayStart(d: Date): Date {
+  const wall = new Date(d.getTime() + madridOffsetMinutes(d) * 60_000);
+  return fromMadridWallClock(new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate())));
+}

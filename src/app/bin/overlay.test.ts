@@ -34,8 +34,8 @@ describe("foodLabel", () => {
 
 describe("boxColor", () => {
   it("is lime when sure and tomato red when unsure", () => {
-    expect(boxColor(0.8)).toBe("#c5e81e");
-    expect(boxColor(0.4)).toBe("#c8432b");
+    expect(boxColor(0.8)).toBe("#8f97ff");
+    expect(boxColor(0.4)).toBe("#ff5a3c");
   });
 });
 

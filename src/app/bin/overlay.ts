@@ -36,7 +36,7 @@ export function foodLabel(category: string): string | null {
 
 export const SURE = 0.6;
 export function boxColor(score: number): string {
-  return score >= SURE ? "#c5e81e" : "#c8432b";
+  return score >= SURE ? "#8f97ff" : "#ff5a3c";
 }
 
 export function fmtClock(ms: number): string {

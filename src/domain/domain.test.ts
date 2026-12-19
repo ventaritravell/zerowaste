@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { weekRange, weekStart } from "./week";
+import { dayStart, weekRange, weekStart } from "./week";
 import { buildOrderLines, orderCsv, orderEmail, type IngredientWeek } from "./orders";
 import { wasteRate, weekTotals } from "./metrics";
 import { badgeState } from "./badge";
@@ -121,5 +121,15 @@ describe("amounts people can read", () => {
     expect(parseAmount("0.5 L")).toBeCloseTo(0.5);
     expect(parseAmount("lots")).toBeNaN();
     expect(parseAmount("")).toBeNaN();
+  });
+});
+
+describe("dayStart", () => {
+  it("is midnight in Madrid, in winter and in summer", () => {
+    expect(dayStart(new Date("2026-12-19T17:30:00+01:00")).toISOString()).toBe("2026-12-18T23:00:00.000Z");
+    expect(dayStart(new Date("2026-07-01T00:30:00+02:00")).toISOString()).toBe("2026-06-30T22:00:00.000Z");
+  });
+  it("just after midnight UTC is still the Madrid day that began an hour earlier", () => {
+    expect(dayStart(new Date("2026-12-19T23:30:00Z")).toISOString()).toBe("2026-12-19T23:00:00.000Z");
   });
 });

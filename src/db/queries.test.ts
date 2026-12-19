@@ -52,6 +52,15 @@ describe("queries", () => {
     expect(logs[0].loggedAt.getTime()).toBeGreaterThanOrEqual(logs[1].loggedAt.getTime());
   });
 
+  it("recent logs can be limited to those since a moment (today's bin)", async () => {
+    const all = await getRecentLogs(db, rid, 500);
+    const since = all[Math.min(3, all.length - 1)].loggedAt;
+    const logs = await getRecentLogs(db, rid, 500, since);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.length).toBeLessThan(all.length);
+    expect(logs.every((l) => l.loggedAt.getTime() >= since.getTime())).toBe(true);
+  });
+
   it("unknown restaurant is null", async () => {
     expect(await getRestaurant(db, "nope")).toBeNull();
   });

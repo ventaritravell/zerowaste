@@ -133,7 +133,7 @@ async function DeliveriesPageContent({ searchParams }: { searchParams: Promise<{
 
                 <div className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[1.5rem] bg-white p-4 shadow-sm">
                   <div className="flex items-center gap-3">
-                    <span aria-hidden className="grid size-11 place-items-center rounded-full bg-ink font-display text-lg font-bold text-lime">
+                    <span aria-hidden className="grid size-11 place-items-center rounded-full bg-ink font-display text-lg font-bold text-scan">
                       {sel.supplier.charAt(0)}
                     </span>
                     <Field label="Supplier">{sel.supplier}</Field>
@@ -150,7 +150,7 @@ async function DeliveriesPageContent({ searchParams }: { searchParams: Promise<{
 
                 <div className="grid gap-3 rounded-[1.75rem] bg-row/70 p-3 md:grid-cols-[12rem_minmax(0,1fr)_13rem]">
                   {/* picture tile: the box with what's in it */}
-                  <div className="relative grid min-h-44 place-items-center overflow-hidden rounded-[1.25rem] bg-gradient-to-br from-[#2c6a17] to-ink">
+                  <div className="relative grid min-h-44 place-items-center overflow-hidden rounded-[1.25rem] bg-gradient-to-br from-[#262a36] to-ink">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src="/food/package.png" alt="" className="size-28 drop-shadow-2xl" />
                     <span className="absolute bottom-3 flex -space-x-2">
@@ -201,7 +201,7 @@ async function DeliveriesPageContent({ searchParams }: { searchParams: Promise<{
 
                   <div className="flex flex-col items-center justify-between gap-3 rounded-[1.25rem] bg-white p-4 text-center">
                     <div className="flex flex-col items-center">
-                      <span aria-hidden className="grid size-16 place-items-center rounded-full bg-lime font-display text-2xl font-bold text-ink">
+                      <span aria-hidden className="grid size-16 place-items-center rounded-full bg-lime font-display text-2xl font-bold text-white">
                         {sel.supplier.charAt(0)}
                       </span>
                       <p className="mt-2 text-xs text-ink-soft">Supplier</p>

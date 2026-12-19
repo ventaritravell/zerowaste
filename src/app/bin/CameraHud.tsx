@@ -67,9 +67,9 @@ export function RoboReadout({ readout }: { readout: Readout }) {
   // where each line starts in the whole typed text
   const starts = full.map((_, i) => full.slice(0, i).reduce((s, l) => s + l.length, 0));
   return (
-    <div className="w-[min(22rem,80vw)] border border-lime/70 bg-black/60 p-3 font-robot text-[13px] leading-relaxed tracking-wider text-lime uppercase shadow-[0_0_24px_rgb(197_232_30/0.15)] backdrop-blur-sm sm:text-sm">
-      <p className="mb-1 flex items-center justify-between text-[11px] text-lime/70">
-        <span>&gt; THROW DETECTED</span>
+    <div className="w-[min(22rem,80vw)] rounded-[14px] border border-white/12 bg-[#0b0c10d9] px-4 py-3 font-mono text-[13px] leading-relaxed text-white shadow-xl backdrop-blur-sm">
+      <p className="mb-1 flex items-center justify-between text-[12px] text-scan">
+        <span>zwk-vision · throw detected</span>
         <span className="rec-blink">█</span>
       </p>
       <p className="sr-only">{readout.lines.map(([l, v]) => `${l}: ${v}`).join(", ")}</p>

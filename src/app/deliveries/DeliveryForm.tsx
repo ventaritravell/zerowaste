@@ -66,7 +66,7 @@ export function DeliveryForm({ catalog }: { catalog: Item[] }) {
           className="mt-1 w-full rounded-full border border-steel-dark bg-row px-4 py-2.5 text-sm text-ink"
         />
       </label>
-      <button disabled={saving} className="mt-4 w-full rounded-full bg-ink py-3 font-semibold text-lime hover:bg-ink/90 disabled:opacity-50">
+      <button disabled={saving} className="mt-4 w-full rounded-full bg-ink py-3 font-semibold text-white hover:bg-ink/90 disabled:opacity-50">
         {saving ? "Recording…" : "Record delivery"}
       </button>
       {error && <p className="mt-2 text-sm text-tomato">{error}</p>}

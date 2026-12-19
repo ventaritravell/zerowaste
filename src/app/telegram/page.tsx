@@ -22,7 +22,7 @@ const A = ({ href, children }: { href: string; children: React.ReactNode }) => (
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4 pb-8 last:pb-0">
-      <span className="grid size-10 place-items-center rounded-full bg-ink font-display text-lg font-bold text-lime">{n}</span>
+      <span className="grid size-10 place-items-center rounded-full bg-ink font-display text-lg font-bold text-scan">{n}</span>
       <div className="min-w-0 pt-1.5">
         <h3 className="font-display text-xl font-bold">{title}</h3>
         <div className="mt-2 space-y-2 text-[15px] leading-relaxed text-ink-soft">{children}</div>

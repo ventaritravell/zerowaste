@@ -18,11 +18,20 @@ export type ListRow = {
   total: string;
 };
 
-/** Every delivery as a row: a date tile, what came, where from. Search filters by product or supplier. */
+/** How many deliveries show before "See all". */
+const FOLDED = 6;
+
+/**
+ * Every delivery as a row: a date tile, what came, where from. Search filters by product or supplier.
+ * Only the newest few show until "See all"; a search, or the delivery that's open, always shows.
+ */
 export function DeliveryList({ rows, selected }: { rows: ListRow[]; selected: string | null }) {
   const [q, setQ] = useState("");
+  const [all, setAll] = useState(false);
   const needle = q.trim().toLowerCase();
-  const shown = needle ? rows.filter((r) => r.supplier.toLowerCase().includes(needle) || r.products.some((p) => p.toLowerCase().includes(needle))) : rows;
+  const matches = needle ? rows.filter((r) => r.supplier.toLowerCase().includes(needle) || r.products.some((p) => p.toLowerCase().includes(needle))) : rows;
+  const folds = !needle && rows.length > FOLDED;
+  const shown = folds && !all ? matches.filter((r, i) => i < FOLDED || r.key === selected) : matches;
   return (
     <section aria-labelledby="all-h" className="rounded-[1.75rem] bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between gap-3">
@@ -58,7 +67,7 @@ export function DeliveryList({ rows, selected }: { rows: ListRow[]; selected: st
                   aria-current={active ? "true" : undefined}
                   className="flex items-center gap-3 rounded-2xl p-2 hover:bg-row aria-[current]:bg-lime-soft"
                 >
-                  <span className={`grid size-12 shrink-0 place-items-center rounded-xl leading-none ${r.booked ? "bg-lime text-ink" : "bg-ink text-white"}`}>
+                  <span className={`grid size-12 shrink-0 place-items-center rounded-xl leading-none ${r.booked ? "bg-lime text-white" : "bg-ink text-white"}`}>
                     <span className="text-center">
                       <span className="block font-display text-lg font-bold">{r.day}</span>
                       <span className="block text-[10px] font-semibold tracking-wider">{r.month}</span>
@@ -89,6 +98,16 @@ export function DeliveryList({ rows, selected }: { rows: ListRow[]; selected: st
             );
           })}
         </ul>
+      )}
+      {folds && (
+        <button
+          type="button"
+          onClick={() => setAll((a) => !a)}
+          aria-expanded={all}
+          className="mt-3 w-full rounded-full bg-row py-2.5 text-sm font-semibold hover:bg-steel-dark"
+        >
+          {all ? "Show fewer" : `See all ${rows.length} deliveries`}
+        </button>
       )}
     </section>
   );

@@ -87,7 +87,7 @@ export function DaysLeftCard({
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className="rounded-full px-4 py-1.5 font-semibold text-ink-soft aria-selected:bg-lime aria-selected:text-ink"
+              className="rounded-full px-4 py-1.5 font-semibold text-ink-soft aria-selected:bg-lime aria-selected:text-white"
             >
               {label}
             </button>

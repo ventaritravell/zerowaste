@@ -13,7 +13,7 @@ export function RecordDeliveryButton({ catalog }: { catalog: Item[] }) {
       <button
         type="button"
         onClick={() => ref.current?.showModal()}
-        className="flex items-center gap-2 rounded-2xl bg-lime px-5 py-3 font-display text-base font-bold text-ink shadow-sm hover:brightness-95"
+        className="flex items-center gap-2 rounded-2xl bg-lime px-5 py-3 font-display text-base font-bold text-white shadow-sm hover:brightness-110"
       >
         <span aria-hidden className="text-xl leading-none">
           +

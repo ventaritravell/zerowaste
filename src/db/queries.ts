@@ -153,7 +153,8 @@ export async function getRecentDeliveries(db: Db, restaurantId: number, limit: n
     .limit(limit);
 }
 
-export async function getRecentLogs(db: Db, restaurantId: number, limit: number) {
+/** Newest throws first; with `since`, only those logged at or after that moment (e.g. the start of today). */
+export async function getRecentLogs(db: Db, restaurantId: number, limit: number, since?: Date) {
   return db
     .select({
       id: wasteLogs.id,
@@ -168,7 +169,7 @@ export async function getRecentLogs(db: Db, restaurantId: number, limit: number)
     })
     .from(wasteLogs)
     .leftJoin(ingredients, eq(ingredients.id, wasteLogs.ingredientId))
-    .where(eq(wasteLogs.restaurantId, restaurantId))
+    .where(since ? and(eq(wasteLogs.restaurantId, restaurantId), gte(wasteLogs.loggedAt, since)) : eq(wasteLogs.restaurantId, restaurantId))
     .orderBy(desc(wasteLogs.loggedAt), desc(wasteLogs.id))
     .limit(limit);
 }

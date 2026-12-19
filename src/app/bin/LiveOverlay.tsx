@@ -8,12 +8,12 @@ import type { YoloBox } from "./yolo";
 const ASK_GAP_MS = 700; // at most ~1.4 naming calls a second, and only while something new is on screen
 const SCAN_GAP_MS = 1800; // looking for food YOLO can't see, only while the picture moves
 const RETRY_REJECTED_MS = 2500;
-const LIME = "#c5e81e";
+const SCAN = "#8f97ff";
 // The foods YOLO itself can name (COCO classes), shown the moment it sees them; Gemini names the rest
 // and can still rename these. Below this score YOLO's guess is too shaky to show.
 const YOLO_FOODS: Record<string, string> = { banana: "Banana", apple: "Apple", orange: "Orange", broccoli: "Broccoli", carrot: "Carrot" };
 const SHOW_GUESS_ABOVE = 0.3;
-const INK = "#133311";
+const INK = "#0b0d12";
 
 function frameJpeg(v: HTMLVideoElement) {
   const scale = Math.min(1, 512 / v.videoWidth);
@@ -56,7 +56,7 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
     sample.height = 36;
     const sctx = sample.getContext("2d", { willReadFrequently: true })!;
     // box labels in the same robot type as the throw readout
-    const robot = getComputedStyle(document.documentElement).getPropertyValue("--font-share-tech").trim() || "ui-monospace, monospace";
+    const robot = getComputedStyle(document.documentElement).getPropertyValue("--font-plex-mono").trim() || "ui-monospace, monospace";
 
     // classic worker: Turbopack bundles workers with importScripts, which module workers refuse
     const worker = new Worker(new URL("./yolo.worker.ts", import.meta.url));
@@ -192,19 +192,40 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
         if (rejected) continue;
         // Gemini's name wins; until it answers, YOLO's own name for the foods it knows, else SCANNING
         const named = !!(b.name || yoloName);
-        const text = (b.name ?? yoloName ?? "SCANNING…").toUpperCase();
-        ctx.lineWidth = named ? 3 : 2;
-        ctx.strokeStyle = named ? LIME : "rgba(255,255,255,0.9)";
-        ctx.setLineDash(named ? [] : [8, 6]);
-        ctx.strokeRect(b.x, b.y, b.w, b.h);
-        ctx.setLineDash([]);
-        ctx.font = `15px ${robot}`;
-        const tw = ctx.measureText(text).width + 16;
-        const ty = b.y > 26 ? b.y - 26 : b.y;
-        ctx.fillStyle = named ? LIME : "rgba(255,255,255,0.9)";
-        ctx.fillRect(b.x - (named ? 1.5 : 1), ty, tw, 26);
-        ctx.fillStyle = INK;
-        ctx.fillText(text, b.x + 7, ty + 13);
+        const text = (b.name ?? yoloName ?? "scanning…").toLowerCase();
+        if (named) {
+          // corner brackets, like the boxes on the presentation page
+          const k = Math.max(10, Math.min(28, b.w / 4, b.h / 4));
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = SCAN;
+          ctx.beginPath();
+          for (const [cx, cy, dx, dy] of [
+            [b.x, b.y, 1, 1],
+            [b.x + b.w, b.y, -1, 1],
+            [b.x, b.y + b.h, 1, -1],
+            [b.x + b.w, b.y + b.h, -1, -1],
+          ]) {
+            ctx.moveTo(cx + dx * k, cy);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(cx, cy + dy * k);
+          }
+          ctx.stroke();
+        } else {
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = "rgba(255,255,255,0.7)";
+          ctx.setLineDash([6, 6]);
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          ctx.setLineDash([]);
+        }
+        ctx.font = `14px ${robot}`;
+        const tw = ctx.measureText(text).width + 18;
+        const ty = b.y > 34 ? b.y - 34 : b.y + 6;
+        ctx.fillStyle = named ? "rgba(255,255,255,0.94)" : "rgba(11,12,16,0.7)";
+        ctx.beginPath();
+        ctx.roundRect(b.x, ty, tw, 26, 5);
+        ctx.fill();
+        ctx.fillStyle = named ? INK : "rgba(255,255,255,0.85)";
+        ctx.fillText(text, b.x + 9, ty + 13);
       }
     };
     raf = requestAnimationFrame(draw);

@@ -46,8 +46,8 @@ export function WasteChart({ days }: { days: ChartDay[] }) {
       >
         <defs>
           <linearGradient id="saveFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#d4f23c" stopOpacity="0.35" />
-            <stop offset="100%" stopColor="#d4f23c" stopOpacity="0" />
+            <stop offset="0%" stopColor="#3ddc84" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#3ddc84" stopOpacity="0" />
           </linearGradient>
         </defs>
         {[0.25, 0.5, 0.75].map((f) => (
@@ -55,10 +55,10 @@ export function WasteChart({ days }: { days: ChartDay[] }) {
         ))}
         <line x1={x(hover)} x2={x(hover)} y1={PAD.t - 8} y2={H - PAD.b} stroke="white" strokeOpacity="0.18" strokeDasharray="3 4" />
         <path d={`${smooth(saveable)} L${x(days.length - 1)},${H - PAD.b} L${x(0)},${H - PAD.b} Z`} fill="url(#saveFill)" />
-        <path d={smooth(wasted)} fill="none" stroke="#ff8a70" strokeWidth="3" strokeLinecap="round" />
-        <path d={smooth(saveable)} fill="none" stroke="#d4f23c" strokeWidth="3.5" strokeLinecap="round" />
-        <circle cx={x(hover)} cy={y(h.wastedKg)} r="6" fill="#133311" stroke="#ff8a70" strokeWidth="3" />
-        <circle cx={x(hover)} cy={y(h.saveableKg)} r="7" fill="#133311" stroke="#d4f23c" strokeWidth="3.5" />
+        <path d={smooth(wasted)} fill="none" stroke="#ff5a3c" strokeWidth="3" strokeLinecap="round" />
+        <path d={smooth(saveable)} fill="none" stroke="#3ddc84" strokeWidth="3.5" strokeLinecap="round" />
+        <circle cx={x(hover)} cy={y(h.wastedKg)} r="6" fill="#0b0d12" stroke="#ff5a3c" strokeWidth="3" />
+        <circle cx={x(hover)} cy={y(h.saveableKg)} r="7" fill="#0b0d12" stroke="#3ddc84" strokeWidth="3.5" />
         {days.map((d, i) => (
           <g key={d.day}>
             <text x={x(i)} y={H - 6} textAnchor="middle" fontSize="13" fill="white" fillOpacity={i === hover ? 0.95 : 0.45}>
