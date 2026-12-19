@@ -60,6 +60,7 @@ async function getKitchenToday(db: Db, restaurantId: number, catalog: Awaited<Re
     logs.map((l) => ({
       at: l.at,
       cost: l.cost,
+      kg: l.kg,
       ingredientId: l.id,
       oldBatch: l.spoiled && l.id !== null && isOldBatchSpoil(l.at, delsOf(l.id).map((d) => d.at)),
     })),

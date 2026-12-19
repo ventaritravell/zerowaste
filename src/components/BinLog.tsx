@@ -32,7 +32,7 @@ const sourceLabel = (e: LogEntry) =>
       : `camera ${Math.round((e.confidence ?? 0) * 100)}%`;
 
 /**
- * Recent throws, listed like a statement: what went in the bin and what it cost.
+ * Recent throws, listed like a statement: what went in the bin and how much of it.
  * `show` limits the list to the newest few, with a See more button for the rest.
  */
 export function BinLog({
@@ -77,20 +77,14 @@ export function BinLog({
                   <FoodIcon name={e.label} size={24} />
                 </span>
                 <span className="min-w-0 flex-1 leading-tight">
-                  <span className="block truncate font-semibold">
-                    {e.label}{" "}
-                    <span className="font-normal text-ink-soft">
-                      · {fmtAmount(e.kg, e.unit)}
-                    </span>
-                  </span>
+                  <span className="block truncate font-semibold">{e.label}</span>
                   <span className="text-xs text-ink-soft">
                     {time(e.loggedAt)} · {sourceLabel(e)}
                   </span>
                 </span>
-                <span
-                  className={`font-semibold tabular-nums ${e.cost > 0 ? "text-ink" : "text-ink-soft"}`}
-                >
-                  {e.cost > 0 ? `−${fmtEur(e.cost)}` : "—"}
+                <span className="text-right leading-tight tabular-nums">
+                  <span className="block font-semibold">{fmtAmount(e.kg, e.unit)}</span>
+                  <span className="block text-[11px] text-ink-soft">{e.cost > 0 ? fmtEur(e.cost) : "—"}</span>
                 </span>
               </li>
             ))}

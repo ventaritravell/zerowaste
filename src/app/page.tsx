@@ -8,6 +8,7 @@ import { telegramState } from "@/server/telegram";
 import { TelegramGlyph } from "@/components/TelegramGlyph";
 import { SkipButton } from "./telegram/TelegramForm";
 import { fmtAmount, fmtEur, fmtKg, fmtPct } from "@/domain/format";
+import { co2eOf } from "@/domain/metrics";
 import type { RipeSlot } from "@/domain/pantry";
 import { KitchenNav } from "@/components/KitchenNav";
 import { BinLog } from "@/components/BinLog";
@@ -212,11 +213,16 @@ async function DashboardContent() {
   const short = restaurant.name.split(" ")[0];
   const target = restaurant.targetWasteRate;
   const maxRate = Math.max(target * 1.5, ...series.map((s) => s.rate ?? 0));
-  const maxCost = Math.max(1, ...perIngredient.map((p) => p.wastedCost));
+  const byKg = [...perIngredient].sort((a, b) => b.wastedKg - a.wastedKg);
+  const maxKg = Math.max(0.1, ...byKg.map((p) => p.wastedKg));
   const weekWasted = today.days.reduce((s, d) => s + d.wasted, 0);
   const weekSaveable = today.days.reduce((s, d) => s + d.saveable, 0);
+  const weekWastedKg = today.days.reduce((s, d) => s + d.wastedKg, 0);
+  const weekSaveableKg = today.days.reduce((s, d) => s + d.saveableKg, 0);
   const budget = target * current.purchasedCost;
   const usedPct = budget > 0 ? Math.round((weekWasted / budget) * 100) : 0;
+  // the same limit in kilos: the bin may hold this much food before the week goes over target
+  const limitKg = usedPct > 0 ? weekWastedKg / (usedPct / 100) : null;
   const reduction =
     current.rate !== null && baselineRate
       ? Math.round(((baselineRate - current.rate) / baselineRate) * 100)
@@ -325,13 +331,15 @@ async function DashboardContent() {
         <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:max-w-4xl">
           <GlassStat
             icon="wastebasket"
-            label="Thrown away · 7 days"
-            value={fmtEur(weekWasted)}
+            label="Food binned · 7 days"
+            value={fmtKg(weekWastedKg)}
+            note={`${fmtEur(weekWasted)} of food`}
           />
           <GlassStat
             icon="seedling"
-            label="Could have been saved"
-            value={fmtEur(weekSaveable)}
+            label="Could have stayed out of the bin"
+            value={fmtKg(weekSaveableKg)}
+            note={`with a better order · ${fmtEur(weekSaveable)}`}
           />
           <GlassStat
             icon="leafy-green"
@@ -349,7 +357,7 @@ async function DashboardContent() {
           />
         </div>
 
-        {/* the main white card: budget used + what's ripe + log a throw */}
+        {/* the main white card: waste limit used + what's ripe + log a throw */}
         <section
           aria-labelledby="budget-h"
           className="grid gap-4 rounded-[2rem] bg-white p-4 shadow-2xl lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:p-5"
@@ -375,9 +383,13 @@ async function DashboardContent() {
                 <span className="text-3xl">%</span>
               </p>
               <p className="text-sm text-ink-soft">
-                of your waste budget used
+                of your waste limit used
                 <span className="block text-xs">
-                  {fmtEur(weekWasted)} of {fmtEur(budget)} this week
+                  {fmtKg(weekWastedKg)} in the bin
+                  {limitKg !== null && <> of ~{fmtKg(limitKg)} this week</>}
+                </span>
+                <span className="mt-1 block text-xs font-semibold text-basil">
+                  ≈ {fmtKg(co2eOf(weekWastedKg))} CO₂e from food in the bin
                 </span>
               </p>
             </div>
@@ -505,30 +517,31 @@ async function DashboardContent() {
           <Card
             id="where"
             className="h-full"
-            title="Where the money went"
-            info="What this week's bin cost, per product."
+            title="What went in the bin"
+            info="Kilos of each product thrown away this week, with what that food cost."
           >
-            {perIngredient.length === 0 ? (
+            {byKg.length === 0 ? (
               <p className="text-sm text-ink-soft">
                 Nothing wasted yet this week.
               </p>
             ) : (
               <ul className="space-y-2.5">
-                {perIngredient.map((p) => (
+                {byKg.map((p) => (
                   <li
                     key={p.ingredientId}
-                    className="grid grid-cols-[1.75rem_6.5rem_1fr_4.5rem] items-center gap-2 text-sm"
+                    className="grid grid-cols-[1.75rem_6.5rem_1fr_4rem] items-center gap-2 text-sm"
                   >
                     <FoodIcon name={p.name} size={24} />
                     <span className="truncate font-medium">{p.name}</span>
                     <span className="h-2.5 rounded-full bg-row">
                       <span
                         className="block h-2.5 rounded-full bg-ink"
-                        style={{ width: `${(p.wastedCost / maxCost) * 100}%` }}
+                        style={{ width: `${(p.wastedKg / maxKg) * 100}%` }}
                       />
                     </span>
-                    <span className="text-right font-semibold tabular-nums">
-                      {fmtEur(p.wastedCost)}
+                    <span className="text-right leading-tight tabular-nums">
+                      <span className="block font-semibold">{fmtKg(p.wastedKg)}</span>
+                      <span className="block text-[11px] text-ink-soft">{fmtEur(p.wastedCost)}</span>
                     </span>
                   </li>
                 ))}

@@ -146,23 +146,27 @@ export function ripeSchedule(lines: Array<PantryLine & { ripeAfterDays: number }
   return cards.sort((a, b) => a.badAt.getTime() - b.badAt.getTime());
 }
 
-export type DayMoney = { day: Date; wasted: number; saveable: number };
+export type DayMoney = { day: Date; wasted: number; saveable: number; wastedKg: number; saveableKg: number };
 
 /**
  * € thrown out per day of the week, and the part of it that was avoidable: products that were over-bought
  * (the prediction cuts them) and old boxes left to spoil (the prediction says rotate).
  */
 export function moneyByDay(
-  logs: Array<{ at: Date; cost: number; ingredientId: number | null; oldBatch?: boolean }>,
+  logs: Array<{ at: Date; cost: number; kg?: number; ingredientId: number | null; oldBatch?: boolean }>,
   weekStart: Date,
   fixable: Set<number>,
 ): DayMoney[] {
-  const days: DayMoney[] = Array.from({ length: 7 }, (_, d) => ({ day: new Date(weekStart.getTime() + d * DAY), wasted: 0, saveable: 0 }));
+  const days: DayMoney[] = Array.from({ length: 7 }, (_, d) => ({ day: new Date(weekStart.getTime() + d * DAY), wasted: 0, saveable: 0, wastedKg: 0, saveableKg: 0 }));
   for (const l of logs) {
     const d = Math.floor((l.at.getTime() - weekStart.getTime()) / DAY);
     if (d < 0 || d > 6) continue;
     days[d].wasted += l.cost;
-    if (l.oldBatch || (l.ingredientId !== null && fixable.has(l.ingredientId))) days[d].saveable += l.cost;
+    days[d].wastedKg += l.kg ?? 0;
+    if (l.oldBatch || (l.ingredientId !== null && fixable.has(l.ingredientId))) {
+      days[d].saveable += l.cost;
+      days[d].saveableKg += l.kg ?? 0;
+    }
   }
-  return days.map((x) => ({ ...x, wasted: Math.round(x.wasted * 100) / 100, saveable: Math.round(x.saveable * 100) / 100 }));
+  return days.map((x) => ({ ...x, wasted: Math.round(x.wasted * 100) / 100, saveable: Math.round(x.saveable * 100) / 100, wastedKg: Math.round(x.wastedKg * 10) / 10, saveableKg: Math.round(x.saveableKg * 10) / 10 }));
 }

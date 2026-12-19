@@ -188,6 +188,7 @@ function Receipt({
   const usual = order.lines.reduce((s, l) => s + l.lastWeekKg * priceOf(l), 0);
   const total = order.lines.reduce((s, l) => s + l.nextKg * priceOf(l), 0);
   const cut = usual - total;
+  const kgCut = order.lines.reduce((s, l) => s + l.lastWeekKg - l.nextKg, 0);
   const savedKg = order.lines.reduce((s, l) => s + l.savedKg, 0);
   const message = orderMessage(
     order.supplier.name,
@@ -303,14 +304,18 @@ function Receipt({
             <dt>USUAL WEEK</dt>
             <dd>{fmtEur(usual)}</dd>
           </div>
-          {Math.abs(cut) >= 0.01 && (
+          {Math.abs(kgCut) >= 0.05 && (
             <div
-              className={`flex justify-between gap-3 font-semibold ${cut > 0 ? "text-basil" : "text-tomato"}`}
+              className={`flex justify-between gap-3 font-semibold ${kgCut > 0 ? "text-basil" : "text-tomato"}`}
             >
-              <dt>{cut > 0 ? "NOT BOUGHT, NOT BINNED" : "EXTRA THIS WEEK"}</dt>
-              <dd className="whitespace-nowrap">
-                {cut > 0 ? "−" : "+"}
-                {fmtEur(Math.abs(cut))}
+              <dt>{kgCut > 0 ? "NOT BOUGHT, NOT BINNED" : "EXTRA THIS WEEK"}</dt>
+              <dd className="text-right whitespace-nowrap">
+                {kgCut > 0 ? "−" : "+"}
+                {fmtKg(Math.abs(kgCut))}
+                <span className="ml-1.5 text-xs font-normal">
+                  ({cut > 0 ? "−" : "+"}
+                  {fmtEur(Math.abs(cut))})
+                </span>
               </dd>
             </div>
           )}

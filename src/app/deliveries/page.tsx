@@ -5,7 +5,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { getDb } from "@/db/client";
 import { getRecentDeliveries } from "@/db/queries";
 import { getDashboardData } from "@/server/dashboard";
-import { fmtAmount, fmtEur } from "@/domain/format";
+import { fmtAmount, fmtEur, fmtKg } from "@/domain/format";
 import { fmtQty } from "@/domain/forecast";
 import { KitchenNav } from "@/components/KitchenNav";
 import { FoodIcon } from "@/components/FoodIcon";
@@ -18,7 +18,7 @@ const DAY = 86_400_000;
 const SOURCE: Record<string, string> = { seed: "Invoice", manual: "By hand", order: "Accepted order", import: "Supplier message / ticket" };
 
 type Row = Awaited<ReturnType<typeof getRecentDeliveries>>[number];
-type Group = { key: string; date: Date; source: string; upcoming: boolean; supplier: string; phone: string | null; rows: Row[]; total: number };
+type Group = { key: string; date: Date; source: string; upcoming: boolean; supplier: string; phone: string | null; rows: Row[]; total: number; kg: number };
 
 const fmtDay = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-GB", { timeZone: TZ, ...opts });
 const qty = (r: Row) => fmtQty(Math.round(r.kg * 10) / 10, r.unit);
@@ -28,9 +28,10 @@ function groupRows(rows: Row[]): Group[] {
   const map = new Map<string, Group>();
   for (const r of rows) {
     const key = `${r.deliveredAt.toISOString().slice(0, 10)}-${r.source}-${r.supplierId}`;
-    const g = map.get(key) ?? { key, date: r.deliveredAt, source: r.source, upcoming: !!r.upcoming, supplier: r.supplier, phone: r.supplierPhone, rows: [], total: 0 };
+    const g = map.get(key) ?? { key, date: r.deliveredAt, source: r.source, upcoming: !!r.upcoming, supplier: r.supplier, phone: r.supplierPhone, rows: [], total: 0, kg: 0 };
     g.rows.push(r);
     g.total += Number(r.cost);
+    g.kg += Number(r.kg);
     map.set(key, g);
   }
   return [...map.values()];
@@ -80,7 +81,7 @@ async function DeliveriesPageContent({ searchParams }: { searchParams: Promise<{
     supplier: g.supplier,
     status: SOURCE[g.source] ?? g.source,
     booked: g.upcoming,
-    total: fmtEur(g.total),
+    total: fmtKg(g.kg),
   }));
 
   const selWeight = sel ? sel.rows.filter((r) => r.unit === "kg").reduce((s, r) => s + r.kg, 0) : 0;
@@ -108,10 +109,15 @@ async function DeliveriesPageContent({ searchParams }: { searchParams: Promise<{
                 icon="delivery-truck"
                 label="Next delivery"
                 value={next ? fmtDay(next.date, { weekday: "short", day: "numeric", month: "short" }) : "None yet"}
-                note={next ? `${next.rows.length} products · ${fmtEur(next.total)}` : "Accept an order to book one"}
+                note={next ? `${next.rows.length} products · ${fmtKg(next.kg)} · ${fmtEur(next.total)}` : "Accept an order to book one"}
               />
               <StatTile icon="package" label="Deliveries · 4 weeks" value={lastMonth.length} note={`${lastMonth.reduce((s, g) => s + g.rows.length, 0)} product lines`} />
-              <StatTile icon="shopping-cart" label="Spent · 4 weeks" value={fmtEur(lastMonth.reduce((s, g) => s + g.total, 0))} note="Fresh produce and milk" />
+              <StatTile
+                icon="shopping-cart"
+                label="Food in · 4 weeks"
+                value={fmtKg(lastMonth.reduce((s, g) => s + g.kg, 0))}
+                note={`Fresh produce and milk · ${fmtEur(lastMonth.reduce((s, g) => s + g.total, 0))}`}
+              />
             </div>
 
             {/* the delivery you picked, in full */}
@@ -170,8 +176,9 @@ async function DeliveriesPageContent({ searchParams }: { searchParams: Promise<{
                     </ul>
                     <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-2">
                       <div>
-                        <p className="text-xs text-ink-soft">Cost</p>
-                        <p className="font-display text-3xl font-bold tabular-nums">{fmtEur(sel.total)}</p>
+                        <p className="text-xs text-ink-soft">Food in this delivery</p>
+                        <p className="font-display text-3xl font-bold tabular-nums">{fmtKg(sel.kg)}</p>
+                        <p className="text-xs text-ink-soft tabular-nums">{fmtEur(sel.total)}</p>
                       </div>
                       <dl className="grid grid-cols-[auto_auto] gap-x-4 text-sm">
                         {selWeight > 0 && (

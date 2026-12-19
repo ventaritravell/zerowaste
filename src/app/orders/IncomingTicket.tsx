@@ -155,10 +155,13 @@ export function IncomingTicket({
             <dt>THEIR ORDER</dt>
             <dd>{fmtEur(theirTotal)}</dd>
           </div>
-          {showAdjusted && theirTotal - adjustedTotal >= 0.01 && (
+          {showAdjusted && savedKg >= 0.05 && (
             <div className="flex justify-between gap-3 font-semibold text-basil">
               <dt>NOT BOUGHT, NOT BINNED</dt>
-              <dd className="whitespace-nowrap">−{fmtEur(theirTotal - adjustedTotal)}</dd>
+              <dd className="text-right whitespace-nowrap">
+                −{fmtKg(savedKg)}
+                <span className="ml-1.5 text-xs font-normal">(−{fmtEur(theirTotal - adjustedTotal)})</span>
+              </dd>
             </div>
           )}
         </dl>

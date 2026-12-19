@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 
-export type ChartDay = { day: string; wasted: number; saveable: number };
+export type ChartDay = { day: string; wasted: number; saveable: number; wastedKg: number; saveableKg: number };
 
 const W = 720;
 const H = 220;
 const PAD = { l: 8, r: 8, t: 24, b: 28 };
 
-const eur = (n: number) => `€${n.toFixed(2)}`;
+const kg = (n: number) => `${n.toFixed(1)} kg`;
 const dayName = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", weekday: "short" });
 
 /** Smooth line through the points (Catmull-Rom turned into cubic Béziers). */
@@ -25,14 +25,14 @@ function smooth(pts: Array<[number, number]>) {
   return d;
 }
 
-/** Two lines, last 7 days: red = € thrown away, lime = the part a better order or stock rotation would have saved. */
+/** Two lines, last 7 days: red = kilos of food thrown away, lime = the part a better order or stock rotation would have saved. */
 export function WasteChart({ days }: { days: ChartDay[] }) {
   const [hover, setHover] = useState<number>(days.length - 1);
-  const max = Math.max(1, ...days.map((d) => d.wasted)) * 1.15;
+  const max = Math.max(1, ...days.map((d) => d.wastedKg)) * 1.15;
   const x = (i: number) => PAD.l + (i * (W - PAD.l - PAD.r)) / Math.max(1, days.length - 1);
   const y = (v: number) => PAD.t + (1 - v / max) * (H - PAD.t - PAD.b);
-  const wasted = days.map((d, i) => [x(i), y(d.wasted)] as [number, number]);
-  const saveable = days.map((d, i) => [x(i), y(d.saveable)] as [number, number]);
+  const wasted = days.map((d, i) => [x(i), y(d.wastedKg)] as [number, number]);
+  const saveable = days.map((d, i) => [x(i), y(d.saveableKg)] as [number, number]);
   const h = days[hover];
 
   return (
@@ -41,7 +41,7 @@ export function WasteChart({ days }: { days: ChartDay[] }) {
         viewBox={`0 0 ${W} ${H}`}
         className="h-auto w-full overflow-visible"
         role="img"
-        aria-label={`Money thrown away per day, last 7 days: ${days.map((d) => `${dayName(d.day)} ${eur(d.wasted)} (${eur(d.saveable)} could be saved)`).join(", ")}`}
+        aria-label={`Food thrown away per day, last 7 days: ${days.map((d) => `${dayName(d.day)} ${kg(d.wastedKg)} (${kg(d.saveableKg)} could be saved)`).join(", ")}`}
         onMouseLeave={() => setHover(days.length - 1)}
       >
         <defs>
@@ -57,8 +57,8 @@ export function WasteChart({ days }: { days: ChartDay[] }) {
         <path d={`${smooth(saveable)} L${x(days.length - 1)},${H - PAD.b} L${x(0)},${H - PAD.b} Z`} fill="url(#saveFill)" />
         <path d={smooth(wasted)} fill="none" stroke="#ff8a70" strokeWidth="3" strokeLinecap="round" />
         <path d={smooth(saveable)} fill="none" stroke="#d4f23c" strokeWidth="3.5" strokeLinecap="round" />
-        <circle cx={x(hover)} cy={y(h.wasted)} r="6" fill="#133311" stroke="#ff8a70" strokeWidth="3" />
-        <circle cx={x(hover)} cy={y(h.saveable)} r="7" fill="#133311" stroke="#d4f23c" strokeWidth="3.5" />
+        <circle cx={x(hover)} cy={y(h.wastedKg)} r="6" fill="#133311" stroke="#ff8a70" strokeWidth="3" />
+        <circle cx={x(hover)} cy={y(h.saveableKg)} r="7" fill="#133311" stroke="#d4f23c" strokeWidth="3.5" />
         {days.map((d, i) => (
           <g key={d.day}>
             <text x={x(i)} y={H - 6} textAnchor="middle" fontSize="13" fill="white" fillOpacity={i === hover ? 0.95 : 0.45}>
@@ -73,7 +73,7 @@ export function WasteChart({ days }: { days: ChartDay[] }) {
               onMouseEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               tabIndex={0}
-              aria-label={`${dayName(d.day)}: ${eur(d.wasted)} thrown away, ${eur(d.saveable)} could be saved`}
+              aria-label={`${dayName(d.day)}: ${kg(d.wastedKg)} thrown away, ${kg(d.saveableKg)} could be saved`}
             />
           </g>
         ))}
@@ -86,10 +86,10 @@ export function WasteChart({ days }: { days: ChartDay[] }) {
       >
         <p className="font-semibold">{hover === days.length - 1 ? "Today" : dayName(h.day)}</p>
         <p>
-          <span className="text-tomato">●</span> {eur(h.wasted)} thrown away
+          <span className="text-tomato">●</span> {kg(h.wastedKg)} thrown away
         </p>
         <p>
-          <span className="text-basil">●</span> {eur(h.saveable)} could be saved
+          <span className="text-basil">●</span> {kg(h.saveableKg)} could be saved
         </p>
       </div>
     </div>

@@ -3,7 +3,8 @@
 import { FoodIcon } from "@/components/FoodIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { fmtAmount, fmtEur, parseAmount } from "@/domain/format";
+import { fmtAmount, fmtEur, fmtKg, parseAmount } from "@/domain/format";
+import { co2eOf } from "@/domain/metrics";
 import { LiveOverlay } from "./LiveOverlay";
 import { RecBadge, RoboReadout, Viewfinder, type Readout } from "./CameraHud";
 
@@ -42,7 +43,7 @@ const READOUT_MS = 7000;
 const boxLabel = (iso: string | undefined) =>
   iso ? `${new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short" })} box` : "Not matched";
 
-export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: CatalogItem[]; startTotal: number; oldestBox?: Record<number, string> }) {
+export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: { catalog: CatalogItem[]; startTotal: number; startKg?: number; oldestBox?: Record<number, string> }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [camError, setCamError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -51,6 +52,7 @@ export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: Ca
   const [motion, setMotion] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [total, setTotal] = useState(startTotal);
+  const [totalKg, setTotalKg] = useState(startKg);
   const [notice, setNotice] = useState<{ tone: "warn" | "info"; text: string } | null>(null);
   const [visionDown, setVisionDown] = useState(false);
   const [recSince, setRecSince] = useState<number | null>(null);
@@ -118,6 +120,7 @@ export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: Ca
             ["ITEM", f.label],
             ["WEIGHT", fmtAmount(f.kg, unitOf(catalog, f.ingredientId))],
             ["BATCH", f.ingredientId !== null ? boxLabel(oldestBox[f.ingredientId]) : "Not matched"],
+            ["CO2E", `≈ ${fmtKg(co2eOf(f.kg))}`],
             ["PRICE", f.cost > 0 ? `−${fmtEur(f.cost)}` : "—"],
           ] as Readout["lines"],
         }));
@@ -125,6 +128,7 @@ export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: Ca
         setTimeout(() => setReadouts((r) => (r === fresh ? [] : r)), READOUT_MS);
         setItems((prev) => [...found.map((f) => ({ ...f, source: "camera" as const, thumb, at: now })), ...prev]);
         setTotal((t) => t + found.reduce((s, f) => s + f.cost, 0));
+        setTotalKg((t) => t + found.reduce((s, f) => s + f.kg, 0));
       } catch {
         setNotice({ tone: "warn", text: "Couldn't log that throw. Check the connection and try again." });
       } finally {
@@ -189,8 +193,10 @@ export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: Ca
   }
 
   function update(logId: number, patch: Partial<Item>, costDelta = 0) {
+    const old = items.find((i) => i.logId === logId);
     setItems((prev) => prev.map((i) => (i.logId === logId ? { ...i, ...patch } : i)));
     if (costDelta) setTotal((t) => t + costDelta);
+    if (old && patch.kg !== undefined) setTotalKg((t) => t + (patch.kg ?? 0) - old.kg);
   }
 
   const logHandRef = useRef<HTMLDivElement>(null);
@@ -231,10 +237,11 @@ export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: Ca
           onClick={() => scrollTo(shiftRef.current)}
           className="absolute right-4 top-4 rounded-2xl bg-black/60 px-4 py-2 text-right text-white backdrop-blur hover:bg-black/75"
         >
-          <span className="block text-[11px] text-white/65">Thrown away this week</span>
-          <span key={total.toFixed(2)} className="bump block font-display text-2xl font-extrabold text-lime tabular-nums">
-            {fmtEur(total)}
+          <span className="block text-[11px] text-white/65">Food binned this week</span>
+          <span key={totalKg.toFixed(2)} className="bump block font-display text-2xl font-extrabold text-lime tabular-nums">
+            {fmtKg(totalKg)}
           </span>
+          <span className="block text-[11px] text-white/65 tabular-nums">{fmtEur(total)} of food</span>
         </button>
 
         <FirstTimeTip />
@@ -308,11 +315,11 @@ export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: Ca
           <div className="flex items-baseline justify-between">
             <h2 className="font-display text-lg font-extrabold uppercase tracking-wide">This shift</h2>
             <span className="text-xs text-ink-soft">
-              {items.length} logged · this week {fmtEur(total)}
+              {items.length} logged · this week {fmtKg(totalKg)} binned
             </span>
           </div>
           {items.length === 0 ? (
-            <p className="py-8 text-center text-ink-soft">Nothing yet. Each throw shows up here with its weight and cost.</p>
+            <p className="py-8 text-center text-ink-soft">Nothing yet. Each throw shows up here with its weight.</p>
           ) : (
             <ul className="mt-2">
               {items.map((it) => (
@@ -328,13 +335,14 @@ export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: Ca
                         {fmtAmount(it.kg, unitOf(catalog, it.ingredientId))}{it.spoiled ? " · spoiled" : ""} · {it.source === "hand" ? "by hand" : `camera ${Math.round((it.confidence ?? 0) * 100)}%`}
                       </span>
                     </span>
-                    <span className={`font-semibold tabular-nums ${it.cost > 0 ? "text-tomato" : "text-ink-soft"}`}>
+                    <span className="text-xs text-ink-soft tabular-nums">
                       {it.cost > 0 ? `−${fmtEur(it.cost)}` : "—"}
                     </span>
                   </div>
                   {it.needsReview && <ConfirmCard item={it} catalog={catalog} onDone={update} onRemoved={(id, cost) => {
                     setItems((prev) => prev.filter((p) => p.logId !== id));
                     setTotal((t) => t - cost);
+                    setTotalKg((t) => t - (items.find((p) => p.logId === id)?.kg ?? 0));
                   }} />}
                 </li>
               ))}
@@ -348,6 +356,7 @@ export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: Ca
             onLogged={(it) => {
               setItems((prev) => [it, ...prev]);
               setTotal((t) => t + it.cost);
+              setTotalKg((t) => t + it.kg);
             }}
           />
         </div>

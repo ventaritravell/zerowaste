@@ -7,7 +7,7 @@ import { getForecast, getPastOrders } from "@/db/queries";
 import { currentRestaurant } from "@/server/restaurant";
 import { shiftWeek } from "@/domain/week";
 import { fmtQty } from "@/domain/forecast";
-import { fmtEur } from "@/domain/format";
+import { fmtEur, fmtKg } from "@/domain/format";
 import { KitchenNav } from "@/components/KitchenNav";
 import { PageIntro } from "@/components/PageIntro";
 import { FoodIcon } from "@/components/FoodIcon";
@@ -95,7 +95,10 @@ async function OrdersContent() {
   const supList = sups.map((s) => ({ id: s.id, name: s.name }));
   const cost = (kg: (f: (typeof forecast)[number]) => number) => forecast.reduce((s, f) => s + kg(f) * (price.get(f.ingredientId) ?? 0), 0);
   const nextCost = cost((f) => f.nextKg);
-  const costDiff = nextCost - cost((f) => f.usualKg);
+  // litres of milk count as kilos, as everywhere in the waste maths
+  const nextKg = forecast.reduce((s, f) => s + f.nextKg, 0);
+  const kgDiff = nextKg - forecast.reduce((s, f) => s + f.usualKg, 0);
+  const binnedKg = binned.reduce((s, b) => s + b.wastedKg, 0);
 
   const row = (f: (typeof changed)[number]) => (
     <li key={f.ingredientId} className="border-b border-ink/8 last:border-0">
@@ -150,15 +153,19 @@ async function OrdersContent() {
           />
           <StatTile
             icon="shopping-cart"
-            label="Order cost"
-            value={fmtEur(nextCost)}
-            note={Math.abs(costDiff) < 0.5 ? "About the same as usual" : `${fmtEur(Math.abs(costDiff))} ${costDiff < 0 ? "less" : "more"} than usual`}
+            label="Food ordered"
+            value={fmtKg(nextKg)}
+            note={
+              Math.abs(kgDiff) < 0.5
+                ? `About the same as usual · ${fmtEur(nextCost)}`
+                : `${fmtKg(Math.abs(kgDiff))} ${kgDiff < 0 ? "less" : "more"} than usual · ${fmtEur(nextCost)}`
+            }
           />
           <StatTile
             icon="wastebasket"
             label="Binned, last 4 weeks"
-            value={fmtEur(binned.reduce((s, b) => s + b.eur, 0))}
-            note={binned[0] ? `Most: ${binned[0].name}` : "Nothing logged yet"}
+            value={fmtKg(binnedKg)}
+            note={binned[0] ? `Most: ${binned[0].name} · ${fmtEur(binned.reduce((s, b) => s + b.eur, 0))}` : "Nothing logged yet"}
           />
         </div>
 
@@ -209,7 +216,7 @@ async function OrdersContent() {
           <div className="min-w-0 space-y-6">
             <WhatsappChat suppliers={supList} />
 
-            <Card id="binned" title="Thrown away, last 4 weeks" info="The share of what you bought that went in the bin, per product.">
+            <Card id="binned" title="Thrown away, last 4 weeks" info="The share of what you bought that went in the bin, per product, in kilos and what that food cost.">
               {binned.length ? (
                 <ul className="space-y-3">
                   {binned.map((b) => (
@@ -219,7 +226,7 @@ async function OrdersContent() {
                         <span className="flex items-baseline justify-between gap-3">
                           <span className="truncate font-medium">{b.name}</span>
                           <span className="text-xs text-ink-soft tabular-nums">
-                            {Math.round(b.wasteRate * 100)}% · {fmtEur(b.eur)}
+                            <b className="text-ink">{Math.round(b.wasteRate * 100)}%</b> · {fmtKg(b.wastedKg)} · {fmtEur(b.eur)}
                           </span>
                         </span>
                         <span className="mt-1 block h-2 overflow-hidden rounded-full bg-row" aria-hidden>
