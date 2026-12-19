@@ -1,18 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { coverTransform, fmtClock, toScreenBox } from "./overlay";
+import { coverTransform, toScreenBox } from "./overlay";
 import { Tracker, type NamedBox } from "./tracker";
 import type { YoloBox } from "./yolo";
 
 const ASK_GAP_MS = 700; // at most ~1.4 naming calls a second, and only while something new is on screen
 const SCAN_GAP_MS = 1800; // looking for food YOLO can't see, only while the picture moves
 const RETRY_REJECTED_MS = 2500;
-const FLASH_MS = 2600;
 const LIME = "#c5e81e";
 const INK = "#133311";
-
-export type Flash = { text: string; at: number };
 
 function frameJpeg(v: HTMLVideoElement) {
   const scale = Math.min(1, 512 / v.videoWidth);
@@ -26,17 +23,12 @@ function frameJpeg(v: HTMLVideoElement) {
 /**
  * Live boxes over the bin camera. YOLO11n, in a background worker, finds *where* things are as often
  * as the device allows and a tracker glides the boxes; Gemini names each new thing once and the name
- * sticks to its box.
+ * sticks to its box. The REC badge, frame and throw readout live in CameraHud.
  */
-export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HTMLVideoElement | null>; ready: boolean; flash: Flash | null }) {
+export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideoElement | null>; ready: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const flashRef = useRef<Flash | null>(flash);
   const [status, setStatus] = useState<"loading" | "on" | "off">("loading");
   const [aiNote, setAiNote] = useState<string | null>(null);
-
-  useEffect(() => {
-    flashRef.current = flash;
-  }, [flash]);
 
   useEffect(() => {
     if (!ready) return;
@@ -55,11 +47,12 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
     let prevLuma: Uint8ClampedArray | null = null;
     const rejectedAt = new Map<number, number>();
     const tracker = new Tracker();
-    const started = performance.now();
     const sample = document.createElement("canvas");
     sample.width = 48;
     sample.height = 36;
     const sctx = sample.getContext("2d", { willReadFrequently: true })!;
+    // box labels in the same robot type as the throw readout
+    const robot = getComputedStyle(document.documentElement).getPropertyValue("--font-share-tech").trim() || "ui-monospace, monospace";
 
     // classic worker: Turbopack bundles workers with importScripts, which module workers refuse
     const worker = new Worker(new URL("./yolo.worker.ts", import.meta.url));
@@ -195,40 +188,13 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
         ctx.setLineDash(named ? [] : [8, 6]);
         ctx.strokeRect(b.x, b.y, b.w, b.h);
         ctx.setLineDash([]);
-        ctx.font = "800 14px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.font = `15px ${robot}`;
         const tw = ctx.measureText(text).width + 16;
         const ty = b.y > 26 ? b.y - 26 : b.y;
         ctx.fillStyle = named ? LIME : "rgba(255,255,255,0.9)";
         ctx.fillRect(b.x - (named ? 1.5 : 1), ty, tw, 26);
         ctx.fillStyle = INK;
         ctx.fillText(text, b.x + 7, ty + 13);
-      }
-
-      // REC clock, top centre (the buttons sit at the bottom)
-      const clock = fmtClock(now - started);
-      ctx.font = "700 20px ui-monospace, SFMono-Regular, Menlo, monospace";
-      const cwid = ctx.measureText(clock).width + 24;
-      ctx.fillStyle = "rgba(19,51,17,0.78)";
-      ctx.beginPath();
-      ctx.roundRect((cw - cwid) / 2, 16, cwid, 34, 8);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(clock, (cw - cwid) / 2 + 12, 33);
-
-      // LOGGED tag after a saved throw, under the clock
-      const f = flashRef.current;
-      if (f && Date.now() - f.at < FLASH_MS) {
-        ctx.globalAlpha = Math.min(1, (FLASH_MS - (Date.now() - f.at)) / 500);
-        ctx.font = "900 18px ui-sans-serif, system-ui, sans-serif";
-        const text = `LOGGED · ${f.text}`;
-        const w = ctx.measureText(text).width + 28;
-        ctx.fillStyle = LIME;
-        ctx.beginPath();
-        ctx.roundRect((cw - w) / 2, 60, w, 38, 19);
-        ctx.fill();
-        ctx.fillStyle = INK;
-        ctx.fillText(text, (cw - w) / 2 + 14, 79);
-        ctx.globalAlpha = 1;
       }
     };
     raf = requestAnimationFrame(draw);
@@ -245,7 +211,7 @@ export function LiveOverlay({ videoRef, ready, flash }: { videoRef: RefObject<HT
     <>
       <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
       {ready && chip && (
-        <span className="absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 font-mono text-[11px] uppercase tracking-wider text-white/80">
+        <span className="absolute top-[4.25rem] left-6 rounded-full bg-black/60 px-3 py-1 font-mono text-[11px] tracking-wider text-white/80 uppercase sm:left-8">
           {chip}
         </span>
       )}

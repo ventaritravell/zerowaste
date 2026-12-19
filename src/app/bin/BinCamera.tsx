@@ -1,9 +1,11 @@
 "use client";
 
+import { FoodIcon } from "@/components/FoodIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtAmount, fmtEur, parseAmount } from "@/domain/format";
-import { LiveOverlay, type Flash } from "./LiveOverlay";
+import { LiveOverlay } from "./LiveOverlay";
+import { RecBadge, RoboReadout, Viewfinder, type Readout } from "./CameraHud";
 
 type CatalogItem = { id: number; name: string; pricePerKg: number; unit?: string };
 const unitOf = (catalog: CatalogItem[], id: number | null | "") => catalog.find((c) => c.id === id)?.unit ?? "kg";
@@ -36,7 +38,11 @@ function grab(video: HTMLVideoElement | HTMLImageElement, width: number, quality
   return c.toDataURL("image/jpeg", quality);
 }
 
-export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; startTotal: number }) {
+const READOUT_MS = 7000;
+const boxLabel = (iso: string | undefined) =>
+  iso ? `${new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short" })} box` : "Not matched";
+
+export function BinCamera({ catalog, startTotal, oldestBox = {} }: { catalog: CatalogItem[]; startTotal: number; oldestBox?: Record<number, string> }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [camError, setCamError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -47,7 +53,8 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
   const [total, setTotal] = useState(startTotal);
   const [notice, setNotice] = useState<{ tone: "warn" | "info"; text: string } | null>(null);
   const [visionDown, setVisionDown] = useState(false);
-  const [flash, setFlash] = useState<Flash | null>(null);
+  const [recSince, setRecSince] = useState<number | null>(null);
+  const [readouts, setReadouts] = useState<Readout[]>([]);
   const busyRef = useRef(false);
   const router = useRouter();
 
@@ -104,10 +111,18 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
           return;
         }
         const now = Date.now();
-        setFlash({
-          text: `${found.map((f) => `${f.label} ${fmtAmount(f.kg, unitOf(catalog, f.ingredientId))}`).join(" + ")} · −${fmtEur(found.reduce((s, f) => s + f.cost, 0))}`,
-          at: now,
-        });
+        // typed out in robot letters over the picture: name, weight, which delivery box, price
+        const fresh = found.slice(0, 2).map((f) => ({
+          key: `${f.logId}-${now}`,
+          lines: [
+            ["ITEM", f.label],
+            ["WEIGHT", fmtAmount(f.kg, unitOf(catalog, f.ingredientId))],
+            ["BATCH", f.ingredientId !== null ? boxLabel(oldestBox[f.ingredientId]) : "Not matched"],
+            ["PRICE", f.cost > 0 ? `−${fmtEur(f.cost)}` : "—"],
+          ] as Readout["lines"],
+        }));
+        setReadouts(fresh);
+        setTimeout(() => setReadouts((r) => (r === fresh ? [] : r)), READOUT_MS);
         setItems((prev) => [...found.map((f) => ({ ...f, source: "camera" as const, thumb, at: now })), ...prev]);
         setTotal((t) => t + found.reduce((s, f) => s + f.cost, 0));
       } catch {
@@ -117,7 +132,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
         setBusy(false);
       }
     },
-    [router, catalog],
+    [router, catalog, oldestBox],
   );
 
   const capture = useCallback(() => {
@@ -186,9 +201,10 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
   return (
     <div>
       {/* the camera is the page: full width, full height under the top bar */}
-      <section aria-label="Bin camera" className="relative h-[calc(100dvh-4rem)] w-full overflow-hidden bg-black">
+      <section aria-label="Bin camera" className="relative h-[calc(100dvh-3.5rem-5.5rem)] w-full overflow-hidden bg-black lg:h-dvh">
         <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
-        <LiveOverlay videoRef={videoRef} ready={ready} flash={flash} />
+        <Viewfinder recording={auto} />
+        <LiveOverlay videoRef={videoRef} ready={ready} />
         {camError && (
           <div className="absolute inset-0 grid place-items-center p-8 text-center">
             <div className="max-w-sm text-white/85">
@@ -198,13 +214,18 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
           </div>
         )}
 
-        <div className="absolute left-4 top-4 flex gap-2 font-mono text-[11px] uppercase tracking-wider">
-          <span className="rounded-full bg-black/60 px-3 py-1.5 text-white backdrop-blur">{ready ? "● live · v5 yolo" : "camera off"}</span>
-          {auto && (
-            <span className={`rounded-full px-3 py-1.5 backdrop-blur ${motion ? "bg-tomato text-white" : "bg-black/60 text-white/80"}`}>
-              {motion ? "movement…" : "watching bin"}
-            </span>
-          )}
+        <div className="absolute top-8 left-8 flex flex-col items-start gap-2 sm:top-10 sm:left-10">
+          <div className="flex items-center gap-2">
+            <RecBadge recording={auto && ready} since={recSince} />
+            {auto && (
+              <span className={`rounded-md px-2.5 py-1 font-robot text-xs tracking-widest uppercase backdrop-blur-sm ${motion ? "bg-[#ff2d2d] text-white" : "bg-black/45 text-white/80"}`}>
+                {motion ? "Movement" : "Watching"}
+              </span>
+            )}
+          </div>
+          {readouts.map((r) => (
+            <RoboReadout key={r.key} readout={r} />
+          ))}
         </div>
         <button
           onClick={() => scrollTo(shiftRef.current)}
@@ -241,7 +262,10 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
 
           {/* Auto-log is the main way to use it: start it once, then just throw */}
           <button
-            onClick={() => setAuto((a) => !a)}
+            onClick={() => {
+              setRecSince(auto ? null : Date.now());
+              setAuto((a) => !a);
+            }}
             disabled={!ready}
             aria-pressed={auto}
             className={`flex items-center gap-3 whitespace-nowrap rounded-full px-7 py-4 font-display text-xl font-black uppercase sm:px-10 sm:text-2xl tracking-wide shadow-lg shadow-black/30 transition active:scale-[0.98] disabled:opacity-50 ${
@@ -296,7 +320,7 @@ export function BinCamera({ catalog, startTotal }: { catalog: CatalogItem[]; sta
                   <div className="flex items-center gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element -- local data: URL thumbnail, nothing to optimize */}
                     {it.thumb ? <img src={it.thumb} alt="" className="size-11 rounded-xl object-cover" /> : (
-                      <span aria-hidden className="grid size-11 place-items-center rounded-xl bg-row font-display font-black text-basil">{it.label.charAt(0)}</span>
+                      <span aria-hidden className="grid size-11 place-items-center rounded-xl bg-row"><FoodIcon name={it.label} size={32} /></span>
                     )}
                     <span className="min-w-0 flex-1 leading-5">
                       <span className="block truncate font-semibold">{it.label}</span>

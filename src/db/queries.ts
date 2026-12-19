@@ -140,9 +140,14 @@ export async function getRecentDeliveries(db: Db, restaurantId: number, limit: n
       source: deliveries.source,
       cost: sql<number>`${deliveries.kg} * ${ingredients.pricePerKg}`,
       upcoming: sql<boolean>`${deliveries.deliveredAt} > now()`,
+      // deliveries don't store a supplier: each product belongs to one
+      supplierId: suppliers.id,
+      supplier: suppliers.name,
+      supplierPhone: suppliers.phone,
     })
     .from(deliveries)
     .innerJoin(ingredients, eq(ingredients.id, deliveries.ingredientId))
+    .innerJoin(suppliers, eq(suppliers.id, ingredients.supplierId))
     .where(eq(deliveries.restaurantId, restaurantId))
     .orderBy(desc(deliveries.deliveredAt), asc(ingredients.name))
     .limit(limit);

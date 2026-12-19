@@ -4,7 +4,7 @@ const BY_NAME: Array<[RegExp, string]> = [
   [/strawberr|fres/i, "🍓"],
   [/blueberr|ar[aá]ndano|berr/i, "🫐"],
   [/mango/i, "🥭"],
-  [/pineapple|pi[nñ]a/i, "🍍"],
+  [/pineapple|\bpi[nñ]a\b/i, "🍍"],
   [/orange|naranj/i, "🍊"],
   [/lemon|lime|lim[oó]n/i, "🍋"],
   [/apple|manzana/i, "🍎"],
@@ -66,4 +66,56 @@ const BY_CATEGORY: Record<string, string> = {
 export function foodIcon(name: string, category?: string | null): string {
   for (const [re, icon] of BY_NAME) if (re.test(name)) return icon;
   return (category && BY_CATEGORY[category.toLowerCase()]) || "🍽️";
+}
+
+const PICTURE: Record<string, string> = {
+  "🍌": "banana",
+  "🍓": "strawberry",
+  "🫐": "blueberries",
+  "🥭": "mango",
+  "🍍": "pineapple",
+  "🍊": "tangerine",
+  "🍋": "lemon",
+  "🍎": "red-apple",
+  "🍐": "pear",
+  "🍑": "peach",
+  "🍒": "cherries",
+  "🍇": "grapes",
+  "🥝": "kiwi-fruit",
+  "🍉": "watermelon",
+  "🍈": "watermelon",
+  "🥥": "coconut",
+  "🥑": "avocado",
+  "🥬": "leafy-green",
+  "🍅": "tomato",
+  "🥕": "carrot",
+  "🥒": "cucumber",
+  "🥔": "potato",
+  "🧅": "onion",
+  "🫑": "bell-pepper",
+  "🥣": "bowl-with-spoon",
+  "🥛": "glass-of-milk",
+  "🧀": "cheese-wedge",
+  "🥚": "egg",
+  "🍞": "bread",
+  "🍚": "cooked-rice",
+  "🍝": "spaghetti",
+  "🥗": "green-salad",
+  "🍲": "pot-of-food",
+  "🍕": "pizza",
+  "🍔": "hamburger",
+  "🥪": "sandwich",
+  "🍗": "poultry-leg",
+  "🐟": "fish",
+  "🥩": "cut-of-meat",
+  "🍯": "honey-pot",
+  "🧃": "beverage-box",
+  "🥤": "cup-with-straw",
+  "🍽️": "fork-and-knife-with-plate"
+};
+
+/** The 3D picture for a product or dish (Microsoft Fluent Emoji, MIT), or null to fall back to the emoji. */
+export function foodPicture(name: string, category?: string | null): string | null {
+  const slug = PICTURE[foodIcon(name, category)];
+  return slug ? `/food/${slug}.png` : null;
 }

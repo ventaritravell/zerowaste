@@ -67,11 +67,33 @@ async function getKitchenToday(db: Db, restaurantId: number, catalog: Awaited<Re
     fixable,
   );
 
+  const runningOut = pantry.filter((p) => p.runningOut).sort((a, b) => a.daysLeft - b.daysLeft);
+  const tooMuch = pantry.filter(isTooMuch).sort((a, b) => b.excess - a.excess);
+  // one list of what needs a person today, most urgent first
+  const needs = [
+    ...runningOut.map((p) => ({ kind: "out" as const, ingredientId: p.ingredientId, name: p.name, category: p.category, unit: p.unit, stock: p.stock, days: p.daysLeft, nextDelivery: p.nextDelivery })),
+    ...pantry
+      .filter((p) => p.rotate && p.batches.filter((b) => b.kg >= 0.05).length >= 2)
+      .map((p) => ({ kind: "rotate" as const, ingredientId: p.ingredientId, name: p.name, category: p.category, unit: p.unit, stock: p.stock, oldest: p.batches[0].arrived })),
+    ...tooMuch.map((p) => ({ kind: "much" as const, ingredientId: p.ingredientId, name: p.name, category: p.category, unit: p.unit, stock: p.stock, excess: p.excess })),
+  ];
+  // what's on the shelf and how long its oldest box stays good
+  const shelf = pantry
+    .filter((p) => p.stock >= 0.05 && p.batches.length)
+    .map((p) => ({ ingredientId: p.ingredientId, name: p.name, category: p.category, unit: p.unit, stock: p.stock, offInDays: (p.batches[0].badAt.getTime() - now.getTime()) / DAY }))
+    .sort((a, b) => a.offInDays - b.offInDays);
+
   return {
     days: days.map((d) => ({ ...d, day: d.day.toISOString() })),
-    runningOut: pantry.filter((p) => p.runningOut).sort((a, b) => a.daysLeft - b.daysLeft),
-    tooMuch: pantry.filter(isTooMuch).sort((a, b) => b.excess - a.excess),
+    runningOut,
+    tooMuch,
+    needs,
+    shelf,
     ripe: ripeSchedule(pantry, now),
+    // which delivery box a throw comes out of: waste is taken from the oldest box first
+    oldestBox: Object.fromEntries(
+      pantry.filter((p) => p.batches.length).map((p) => [p.ingredientId, p.batches[0].arrived.toISOString()]),
+    ) as Record<number, string>,
   };
 }
 import { currentRestaurant, restaurantIngredients } from "./restaurant";

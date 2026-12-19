@@ -14,7 +14,7 @@ async function BinPageContent() {
     <>
       <KitchenNav restaurant={data.restaurant.name} active="/bin" badgeHref={`/badge/${data.restaurant.slug}`} />
       <main>
-        <BinCamera catalog={data.catalog} startTotal={data.current.wastedCost} />
+        <BinCamera catalog={data.catalog} startTotal={data.current.wastedCost} oldestBox={data.today.oldestBox} />
       </main>
     </>
   );

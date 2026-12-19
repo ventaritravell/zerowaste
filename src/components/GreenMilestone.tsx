@@ -1,23 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { WELCOME_SEEN_KEY } from "./Welcome";
 
 const DELAY_MS = 35_000;
 const SEEN_KEY = "zwk-green-milestone-seen";
 
+// Kept outside React so the 5 s dashboard refresh can't restart the countdown or close the popup.
+const live = { open: false, dueAt: 0 };
+
 /**
  * 35 seconds into the dashboard: the shop's waste tracking may now count toward a green-restaurant
  * certification. Worded as "may qualify": only the Green Restaurant Association can certify a restaurant,
- * and the money programs listed are US ones. Shown once per browser tab session.
+ * and the money programs listed are US ones. Shown once per browser tab session, 35 s after the welcome cards close.
  */
 export function GreenMilestone({ restaurant, reduction }: { restaurant: string; reduction: number | null }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(live.open);
+  const setOpen = (v: boolean) => {
+    live.open = v;
+    setOpenState(v);
+  };
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // the 35 s start once the welcome cards are out of the way, so the two never stack
   useEffect(() => {
-    if (sessionStorage.getItem(SEEN_KEY)) return;
-    const t = setTimeout(() => setOpen(true), DELAY_MS);
-    return () => clearTimeout(t);
+    if (live.open || sessionStorage.getItem(SEEN_KEY)) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      clearTimeout(t);
+      if (!live.dueAt) live.dueAt = Date.now() + DELAY_MS;
+      t = setTimeout(() => setOpen(true), Math.max(0, live.dueAt - Date.now()));
+    };
+    if (localStorage.getItem(WELCOME_SEEN_KEY)) start();
+    window.addEventListener("zwk:welcome-closed", start);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("zwk:welcome-closed", start);
+    };
+     
   }, []);
 
   useEffect(() => {
@@ -27,6 +47,7 @@ export function GreenMilestone({ restaurant, reduction }: { restaurant: string; 
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+     
   }, [open]);
 
   if (!open) return null;

@@ -66,7 +66,7 @@ export function WhatsappChat({ suppliers }: { suppliers: Array<{ id: number; nam
   return (
     <section aria-label="WhatsApp with your distributor" className="rounded-[1.75rem] bg-white p-5 shadow-sm">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="font-display text-lg font-bold uppercase tracking-wide">
+        <h3 className="font-display text-lg font-extrabold">
           <span aria-hidden className="mr-2 inline-block size-2.5 rounded-full bg-[#25D366] align-middle" />
           WhatsApp
         </h3>
