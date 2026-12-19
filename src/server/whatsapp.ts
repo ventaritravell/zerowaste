@@ -70,6 +70,12 @@ export async function readMessage(db: Db, messageId: number, reader: OrderReader
   try {
     const read = await reader.readOrders({ text: `${m.at.toISOString().slice(0, 10)} - distributor: ${m.body}` }, catalog.map((c) => c.name), now);
     const lines = toImportLines(read, catalog, now);
+    // a Telegram supplier is known for sure (they opened their own link), so what they send is saved straight away
+    const sup = m.channel === "telegram" && m.supplierId && lines.length ? await ownSupplier(db, m.restaurantId, m.supplierId) : null;
+    if (sup && (await saveLines(db, m.restaurantId, sup, lines))) {
+      await db.update(whatsappMessages).set({ lines, status: "saved" }).where(eq(whatsappMessages.id, m.id));
+      return;
+    }
     await db.update(whatsappMessages).set({ lines, status: lines.length ? "pending" : "nothing" }).where(eq(whatsappMessages.id, m.id));
   } catch (e) {
     if (!(e instanceof VisionUnavailableError)) console.error("whatsapp read failed:", e);
@@ -122,7 +128,7 @@ export async function receiveWebhookHandler(
 }
 
 /** GET: the chat with the distributor(s), oldest first, for the orders page. */
-export async function inboxHandler(req: Request, { db }: { db: Db }): Promise<Response> {
+export async function inboxHandler(req: Request, { db, configured }: { db: Db; configured?: boolean }): Promise<Response> {
   if (!(await isAuthorized(req))) return unauthorized();
   const rest = await currentRestaurant(db);
   if (!rest) return Response.json({ messages: [] });
@@ -142,7 +148,7 @@ export async function inboxHandler(req: Request, { db }: { db: Db }): Promise<Re
     lines: m.lines,
     status: m.status,
   }));
-  return Response.json({ messages, configured: !!whatsappConfig().phoneNumberId });
+  return Response.json({ messages, configured: configured ?? !!whatsappConfig().phoneNumberId });
 }
 
 const ActionBody = z.union([
@@ -186,7 +192,7 @@ export async function messageActionHandler(
   const result = await saveLines(db, rest.id, sup, body.lines ?? m.lines);
   if (!result) return bad();
   await db.update(whatsappMessages).set({ status: "saved", supplierId: sup.id }).where(eq(whatsappMessages.id, m.id));
-  if (!sup.phone) await db.update(suppliers).set({ phone: "+" + m.phone }).where(eq(suppliers.id, sup.id));
+  if (!sup.phone && m.channel !== "telegram") await db.update(suppliers).set({ phone: "+" + m.phone }).where(eq(suppliers.id, sup.id));
   return Response.json({ status: "saved", ...result });
 }
 

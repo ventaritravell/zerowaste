@@ -7,6 +7,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export type OrderLineJson = {
@@ -120,6 +121,8 @@ export const whatsappMessages = pgTable("whatsapp_messages", {
   at: timestamp("at", { withTimezone: true }).notNull(),
   lines: jsonb("lines").$type<ChatLineJson[]>().notNull().default([]),
   /** in: reading → pending (has order lines) | nothing | failed → saved | dismissed. out: sent */
+  /** "whatsapp" or "telegram": which app the message came through */
+  channel: text("channel").notNull().default("whatsapp"),
   status: text("status", { enum: ["reading", "pending", "nothing", "failed", "saved", "dismissed", "sent"] }).notNull().default("reading"),
 });
 
@@ -129,3 +132,51 @@ export type Supplier = typeof suppliers.$inferSelect;
 export type WasteLog = typeof wasteLogs.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type WhatsappMessage = typeof whatsappMessages.$inferSelect;
+
+/**
+ * The shop's own WhatsApp Business number. Keyed by the restaurant's slug, not linked by id,
+ * so the demo's morning reseed (which empties restaurants) doesn't wipe the owner's connection.
+ * Tokens are stored encrypted (see server/secretBox.ts), never in plain text.
+ */
+export const whatsappAccounts = pgTable("whatsapp_accounts", {
+  id: serial("id").primaryKey(),
+  restaurantSlug: text("restaurant_slug").notNull().unique(),
+  /** "connected" or "skipped" (the owner chose to send orders by hand for now) */
+  status: text("status").notNull().default("skipped"),
+  phoneNumberId: text("phone_number_id"),
+  displayPhone: text("display_phone"),
+  tokenEnc: text("token_enc"),
+  appSecretEnc: text("app_secret_enc"),
+  /** the word Meta sends back when the owner connects the webhook; not a secret */
+  verifyToken: text("verify_token"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * The shop's Telegram bot (made with @BotFather). Like whatsappAccounts it's keyed by slug so the
+ * demo's morning reseed doesn't wipe it, and the token is stored locked.
+ */
+export const telegramBots = pgTable("telegram_bots", {
+  id: serial("id").primaryKey(),
+  restaurantSlug: text("restaurant_slug").notNull().unique(),
+  /** "connected" or "skipped" */
+  status: text("status").notNull().default("skipped"),
+  tokenEnc: text("token_enc"),
+  botUsername: text("bot_username"),
+  /** Telegram sends this back on every webhook call, proving it's really Telegram */
+  webhookSecret: text("webhook_secret"),
+  /** false when Telegram couldn't reach this server (e.g. on localhost): sending works, replies don't arrive */
+  webhookOk: boolean("webhook_ok").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Which Telegram chat is which supplier. By supplier name, not id, so it survives the reseed. */
+export const telegramChats = pgTable("telegram_chats", {
+  id: serial("id").primaryKey(),
+  restaurantSlug: text("restaurant_slug").notNull(),
+  supplierName: text("supplier_name").notNull(),
+  chatId: text("chat_id").notNull(),
+  /** who tapped Start, to show the owner it's the right person */
+  who: text("who"),
+  linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("telegram_chats_supplier").on(t.restaurantSlug, t.supplierName)]);

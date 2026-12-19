@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HelpButton } from "./HelpButton";
+import { TelegramGlyph } from "./TelegramGlyph";
 import { NavIcon } from "./NavIcons";
 import { Welcome } from "./Welcome";
 
@@ -77,6 +78,16 @@ export function KitchenNav({
             How it works
           </HelpButton>
           <Link
+            href="/telegram"
+            aria-current={active === "/telegram" ? "page" : undefined}
+            className="group flex items-center gap-3 rounded-full py-1 pr-3 text-ink-soft hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+          >
+            <span className="grid size-10 place-items-center rounded-full bg-white/80 text-[#2AABEE] shadow-sm group-hover:bg-white">
+              <TelegramGlyph className="size-5" />
+            </span>
+            Telegram
+          </Link>
+          <Link
             href={badgeHref}
             className="group flex items-center gap-3 rounded-full py-1 pr-3 text-ink-soft hover:text-ink"
           >
@@ -116,6 +127,9 @@ export function KitchenNav({
         <span className="min-w-0 flex-1 truncate font-display text-base font-extrabold">
           {restaurant}
         </span>
+        <Link href="/telegram" aria-label="Telegram settings" className="grid size-9 place-items-center rounded-full bg-row text-[#2AABEE]">
+          <TelegramGlyph className="size-5" />
+        </Link>
         <HelpButton
           className="grid size-9 place-items-center rounded-full bg-row text-ink"
           label="How it works"

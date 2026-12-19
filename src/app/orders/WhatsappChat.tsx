@@ -21,7 +21,7 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
-/** The distributor's chat with the shop's WhatsApp number, live. Orders read from it are saved in one tap. */
+/** The suppliers' chat with the shop's Telegram bot, live. Orders read from it are saved in one tap. */
 export function WhatsappChat({ suppliers }: { suppliers: Array<{ id: number; name: string }> }) {
   const router = useRouter();
   const [messages, setMessages] = useState<Message[] | null>(null);
@@ -58,22 +58,22 @@ export function WhatsappChat({ suppliers }: { suppliers: Array<{ id: number; nam
   if (!configured && messages.length === 0) {
     return (
       <p className="mb-4 rounded-2xl bg-row px-4 py-3 text-sm text-ink-soft">
-        Connect the shop&apos;s WhatsApp number and your distributor&apos;s messages appear here, with the orders already read.
+        <a href="/telegram" className="font-semibold text-ink underline underline-offset-2">Connect Telegram</a> and your suppliers&apos; messages appear here, with the orders already read.
       </p>
     );
   }
 
   return (
-    <section aria-label="WhatsApp with your distributor" className="rounded-[1.75rem] bg-white p-5 shadow-sm">
+    <section aria-label="Telegram with your suppliers" className="rounded-[1.75rem] bg-white p-5 shadow-sm">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="font-display text-lg font-extrabold">
-          <span aria-hidden className="mr-2 inline-block size-2.5 rounded-full bg-[#25D366] align-middle" />
-          WhatsApp
+          <span aria-hidden className="mr-2 inline-block size-2.5 rounded-full bg-[#2AABEE] align-middle" />
+          Telegram
         </h3>
         <span className="text-xs text-ink-soft">live · orders in messages are read for you</span>
       </div>
       {messages.length === 0 ? (
-        <p className="mt-3 text-sm text-ink-soft">No messages yet. When your distributor writes to the shop&apos;s number, it shows up here.</p>
+        <p className="mt-3 text-sm text-ink-soft">No messages yet. When a supplier writes to your bot, it shows up here.</p>
       ) : (
         <ol ref={listRef} className="mt-4 max-h-[28rem] space-y-3 overflow-y-auto pr-1">
           {messages.map((m) => (
@@ -112,7 +112,7 @@ function Bubble({ m, suppliers, onChange }: { m: Message; suppliers: Array<{ id:
       <div className={`max-w-[34rem] rounded-2xl px-4 py-2.5 text-sm ${out ? "rounded-br-sm bg-lime-soft" : "rounded-bl-sm bg-row"}`}>
         <p className="whitespace-pre-wrap">{m.body}</p>
         <p className="mt-1 text-right font-mono text-[11px] text-ink-soft">
-          {out ? "you" : `+${m.phone}`} · {when(m.at)}
+          {out ? "you" : (suppliers.find((s) => s.id === m.supplierId)?.name ?? (m.phone.startsWith("tg:") ? "Telegram" : `+${m.phone}`))} · {when(m.at)}
           {out && " ✓"}
         </p>
 

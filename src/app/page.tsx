@@ -4,6 +4,9 @@ import { connection } from "next/server";
 import { PageLoading } from "@/components/PageLoading";
 import { getDb } from "@/db/client";
 import { getDashboardData } from "@/server/dashboard";
+import { telegramState } from "@/server/telegram";
+import { TelegramGlyph } from "@/components/TelegramGlyph";
+import { SkipButton } from "./telegram/TelegramForm";
 import { fmtAmount, fmtEur, fmtKg, fmtPct } from "@/domain/format";
 import type { RipeSlot } from "@/domain/pantry";
 import { KitchenNav } from "@/components/KitchenNav";
@@ -188,7 +191,8 @@ function RateDonut({ rate, target }: { rate: number | null; target: number }) {
 
 async function DashboardContent() {
   await connection();
-  const data = await getDashboardData(await getDb());
+  const db = await getDb();
+  const [data, waState] = await Promise.all([getDashboardData(db), telegramState(db)]);
   if (!data)
     return (
       <p className="p-10">
@@ -297,6 +301,25 @@ async function DashboardContent() {
             Fix next week&apos;s order →
           </Link>
         </header>
+
+        {/* until the owner connects Telegram or chooses to skip it */}
+        {waState === "not_started" && (
+          <section className="flex flex-wrap items-center gap-4 rounded-[1.75rem] bg-white/90 p-4 shadow-sm backdrop-blur lg:max-w-4xl">
+            <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#2AABEE] text-white">
+              <TelegramGlyph className="size-7" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-lg font-bold">Connect Telegram</p>
+              <p className="text-sm text-ink-soft">Your own order bot: send next week&apos;s order to each supplier with one tap. About 2 minutes, once.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <SkipButton className="rounded-full px-4 py-2.5 text-sm font-semibold text-ink-soft hover:text-ink" />
+              <Link href="/telegram" className="rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white hover:bg-ink/90">
+                Set it up →
+              </Link>
+            </div>
+          </section>
+        )}
 
         {/* three frosted pills */}
         <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:max-w-4xl">

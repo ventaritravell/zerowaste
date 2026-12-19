@@ -15,7 +15,7 @@ import { RecordDeliveryButton } from "./RecordDeliveryButton";
 
 const TZ = "Europe/Madrid";
 const DAY = 86_400_000;
-const SOURCE: Record<string, string> = { seed: "Invoice", manual: "By hand", order: "Accepted order", import: "WhatsApp / Makro" };
+const SOURCE: Record<string, string> = { seed: "Invoice", manual: "By hand", order: "Accepted order", import: "Supplier message / ticket" };
 
 type Row = Awaited<ReturnType<typeof getRecentDeliveries>>[number];
 type Group = { key: string; date: Date; source: string; upcoming: boolean; supplier: string; phone: string | null; rows: Row[]; total: number };
@@ -85,7 +85,7 @@ async function DeliveriesPageContent({ searchParams }: { searchParams: Promise<{
 
   const selWeight = sel ? sel.rows.filter((r) => r.unit === "kg").reduce((s, r) => s + r.kg, 0) : 0;
   const selLitres = sel ? sel.rows.filter((r) => r.unit === "L").reduce((s, r) => s + r.kg, 0) : 0;
-  const wa = sel?.phone ? `https://wa.me/${sel.phone.replace(/\D/g, "")}` : null;
+  const call = sel?.phone ? `tel:${sel.phone.replace(/[^\d+]/g, "")}` : null;
   const dateLine = now.toLocaleDateString("en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   return (
@@ -135,9 +135,9 @@ async function DeliveriesPageContent({ searchParams }: { searchParams: Promise<{
                   <Field label="Phone">{sel.phone ?? "Not added"}</Field>
                   <Field label={sel.upcoming ? "Arrives" : "Arrived"}>{fmtDay(sel.date, { day: "numeric", month: "short", year: "2-digit" })}</Field>
                   <Field label="Came from">{SOURCE[sel.source] ?? sel.source}</Field>
-                  {wa && (
-                    <a href={wa} target="_blank" rel="noreferrer" className="ml-auto rounded-full bg-ink px-5 py-2 text-sm font-semibold text-white hover:bg-ink/90">
-                      WhatsApp
+                  {call && (
+                    <a href={call} className="ml-auto rounded-full bg-ink px-5 py-2 text-sm font-semibold text-white hover:bg-ink/90">
+                      Call supplier
                     </a>
                   )}
                 </div>

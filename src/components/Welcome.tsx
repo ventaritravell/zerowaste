@@ -24,7 +24,7 @@ const STEPS = [
     picture: "/food/delivery-truck.png",
     eyebrow: "3 · The fix",
     title: "Next week's order fixes itself",
-    body: "Orders drafts next week's supplier order from what you really used. You check it and send it on WhatsApp. Less in the bin, less on the bill.",
+    body: "Orders drafts next week's supplier order from what you really used. You check it and send it on Telegram. Less in the bin, less on the bill.",
     tint: "bg-[#e3f1ff]",
   },
 ];

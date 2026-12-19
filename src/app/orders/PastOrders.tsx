@@ -1,5 +1,7 @@
 "use client";
 
+import { ComingSoon } from "@/components/ComingSoon";
+import { MakroMark } from "@/components/MakroMark";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PastOrder } from "@/db/queries";
@@ -100,7 +102,7 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
   return (
     <section aria-labelledby="past-h" className="rounded-[1.75rem] bg-white p-5 shadow-sm">
       <h2 id="past-h" className="font-display text-lg font-extrabold">Past orders</h2>
-      <p className="mt-0.5 text-sm text-ink-soft">Last 4 weeks. Add more from a WhatsApp chat or a Makro ticket.</p>
+      <p className="mt-0.5 text-sm text-ink-soft">Last 4 weeks. Add more from an exported chat or a Metro / Makro ticket.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           onClick={() => setOpen((o) => !o)}
@@ -110,6 +112,12 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
           {open ? "Close import" : "Import past orders"}
         </button>
       </div>
+      <ComingSoon
+        className="mt-4"
+        icon={<MakroMark />}
+        title="Read Metro orders automatically"
+        text="Link your Metro / Makro account and every order lands here by itself. For now, snap the ticket under Import."
+      />
       {note && <p className={`mt-3 text-sm ${note.ok ? "text-basil" : "text-tomato"}`}>{note.text}</p>}
 
       {open && (

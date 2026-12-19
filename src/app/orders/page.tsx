@@ -16,7 +16,8 @@ import { Card, Pill, StatTile } from "@/components/ui";
 import { OrderPanel, type OrderView } from "./OrderPanel";
 import { PastOrders } from "./PastOrders";
 import { WhatsappChat } from "./WhatsappChat";
-import { whatsappConfig } from "@/server/whatsapp";
+import { supplierLinks, telegramState } from "@/server/telegram";
+import { getIncomingOrders } from "@/server/incoming";
 
 /** Where the order is: four steps joined by dotted lines. */
 function Tracker({ steps }: { steps: { label: string; done: boolean }[] }) {
@@ -67,6 +68,9 @@ async function OrdersContent() {
       .where(and(eq(orders.restaurantId, rest.id), eq(orders.weekStart, nextWeek))),
   ]);
   const price = new Map(ings.map((i) => [i.id, i.pricePerKg]));
+  const [tgState, tgLinks, incoming] = await Promise.all([telegramState(db, rest.slug), supplierLinks(db, rest.slug), getIncomingOrders(db, rest.id, now)]);
+  const wasteRate = Object.fromEntries(forecast.map((f) => [f.ingredientId, f.wasteRate]));
+  const telegram = { connected: tgState === "connected", links: Object.fromEntries(tgLinks.map((l) => [l.id, { link: l.link, linked: l.linked }])) };
   const initial: OrderView[] = rows.map(({ order, supplier }) => ({
     id: order.id,
     status: order.status,
@@ -196,8 +200,8 @@ async function OrdersContent() {
             </Card>
 
             <div id="send" className="scroll-mt-20">
-              <Card id="send-h" title="Orders to send" info={`One order per distributor, for ${monday}. Check the amounts, then send it on WhatsApp.`}>
-                <OrderPanel restaurantName={rest.name} initial={initial} prices={Object.fromEntries(price)} whatsappApi={!!(whatsappConfig().token && whatsappConfig().phoneNumberId)} />
+              <Card id="send-h" title="Orders to send" info={`One order per distributor, for ${monday}. Check the amounts, then send it on Telegram.`}>
+                <OrderPanel restaurantName={rest.name} initial={initial} prices={Object.fromEntries(price)} telegram={telegram} incoming={incoming} wasteRate={wasteRate} />
               </Card>
             </div>
           </div>

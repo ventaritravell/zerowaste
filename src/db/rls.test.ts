@@ -8,7 +8,7 @@ describe("row level security", () => {
     const res = await db.execute(sql`select relname, relrowsecurity from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`);
     const rows = (res as unknown as { rows: Array<{ relname: string; relrowsecurity: boolean }> }).rows;
     const app = rows.filter((r) => !r.relname.startsWith("__"));
-    expect(app.map((r) => r.relname).sort()).toEqual(["deliveries", "ingredients", "orders", "restaurants", "suppliers", "waste_logs", "whatsapp_messages"]);
+    expect(app.map((r) => r.relname).sort()).toEqual(["deliveries", "ingredients", "orders", "restaurants", "suppliers", "telegram_bots", "telegram_chats", "waste_logs", "whatsapp_accounts", "whatsapp_messages"]);
     expect(app.every((r) => r.relrowsecurity)).toBe(true);
   });
 });
