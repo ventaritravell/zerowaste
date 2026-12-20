@@ -4,8 +4,7 @@ import { createMemoryDb, type Db } from "@/db/client";
 import { seed } from "@/db/seed";
 import { orders } from "@/db/schema";
 import { getRecentLogs, getRestaurant, getWeekSeries } from "@/db/queries";
-import { isAuthorized, passToken } from "@/lib/auth";
-import { acceptOrderHandler, generateOrdersHandler, loginHandler } from "./writes";
+import { acceptOrderHandler, generateOrdersHandler } from "./writes";
 import { cronReseedHandler } from "./cron";
 
 const env = process.env as Record<string, string | undefined>;
@@ -14,10 +13,8 @@ afterEach(() => {
   for (const k of ["KITCHEN_PASSCODE", "NODE_ENV", "CRON_SECRET"]) env[k] = saved[k];
 });
 
-async function req(body: unknown, auth = true) {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (auth) headers.cookie = `zwk_pass=${await passToken("demo")}`;
-  return new Request("http://x/api", { method: "POST", body: JSON.stringify(body), headers });
+async function req(body: unknown) {
+  return new Request("http://x/api", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 }
 
 describe("current-week rate (review I1)", () => {
@@ -61,7 +58,6 @@ describe("one accepted order per supplier per week (review I2)", () => {
   let db: Db;
   let rid: number;
   beforeEach(async () => {
-    env.KITCHEN_PASSCODE = "demo";
     db = await createMemoryDb();
     await seed(db, NOW);
     rid = (await getRestaurant(db, "verde-smoothies"))!.id;
@@ -88,15 +84,6 @@ describe("one accepted order per supplier per week (review I2)", () => {
       .from(orders)
       .where(and(eq(orders.supplierId, a.supplierId), eq(orders.status, "accepted")));
     expect(acc).toHaveLength(1);
-  });
-});
-
-describe("passcode in production (review I3)", () => {
-  it("fails closed when KITCHEN_PASSCODE is missing in production", async () => {
-    env.NODE_ENV = "production";
-    env.KITCHEN_PASSCODE = "";
-    expect(await isAuthorized(await req({}, false))).toBe(false);
-    expect((await loginHandler(await req({ passcode: "" }, false))).status).toBe(503);
   });
 });
 

@@ -70,7 +70,7 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
     setBusy(null);
     if (!res?.ok) {
       const why =
-        res?.status === 401 ? "Log in with the kitchen passcode first." : res?.status === 503 ? "The AI reader isn't reachable right now. Try again in a minute." : "Couldn't read that. Check it's the chat or the ticket and try again.";
+        res?.status === 503 ? "The AI reader isn't reachable right now. Try again in a minute." : "Couldn't read that. Check it's the chat or the ticket and try again.";
       return setNote({ ok: false, text: why });
     }
     const got = ((await res.json()) as { lines: ImportLine[] }).lines;

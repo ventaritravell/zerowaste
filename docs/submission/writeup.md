@@ -32,7 +32,7 @@ Restaurant owners can tell you what they spend on food. Almost none can tell you
 - **Catalog matching** handles aliases, plurals and Spanish names ("tomates", "pimientos").
 - **Motion-triggered capture** in the browser: it compares 64×48 frames for movement, waits for 2 s of stillness, then shoots.
 - **Postgres via Drizzle ORM**: Supabase in production, embedded PGlite locally so it runs with zero setup.
-- **44 automated tests** cover the money logic: week boundaries in Madrid time (including daylight-saving weeks), the rolling waste rate, the order-cut formula, pack rounding, badge state, the write routes, the passcode check, and one booked order per supplier per week.
+- **44 automated tests** cover the money logic: week boundaries in Madrid time (including daylight-saving weeks), the rolling waste rate, the order-cut formula, pack rounding, badge state, the write routes, and one booked order per supplier per week.
 
 ## Challenges we ran into
 

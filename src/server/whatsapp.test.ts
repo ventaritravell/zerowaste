@@ -163,12 +163,6 @@ describe("the WhatsApp box on the orders page", () => {
     expect(messages[0]).toMatchObject({ id: messageId, status: "pending", body: expect.stringContaining("plátanos") });
   });
 
-  it("needs the passcode", async () => {
-    env.KITCHEN_PASSCODE = "secret";
-    expect((await inboxHandler(json(null, "GET"), { db })).status).toBe(401);
-    expect((await messageActionHandler(json({ action: "dismiss" }), messageId, { db })).status).toBe(401);
-  });
-
   it("saves the order as past deliveries in one tap", async () => {
     const before = await db.$count(deliveries, eq(deliveries.source, "import"));
     const res = await messageActionHandler(json({ action: "save", supplierId: huertaId }), messageId, { db });

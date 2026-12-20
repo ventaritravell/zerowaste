@@ -4,7 +4,7 @@ import type { Db } from "@/db/client";
 import { deliveries, ingredients, orders, suppliers, wasteLogs } from "@/db/schema";
 import { getForecast } from "@/db/queries";
 import { atWeekTime, shiftWeek } from "@/domain/week";
-import { COOKIE, isAuthorized, passToken, unauthorized } from "@/lib/auth";
+import { isAuthorized, unauthorized } from "@/lib/auth";
 import { currentRestaurant } from "./restaurant";
 
 type Deps = { db: Db; now: Date };
@@ -14,21 +14,6 @@ const body = (req: Request) => req.json().catch(() => null);
 
 const WasteBody = z.object({ ingredientId: z.number().int().positive(), kg: z.number().positive().max(100) });
 const DeliveryBody = WasteBody.extend({ kg: z.number().positive().max(10_000), deliveredAt: z.string().datetime({ offset: true }).optional() });
-
-export async function loginHandler(req: Request): Promise<Response> {
-  const parsed = z.object({ passcode: z.string() }).safeParse(await body(req));
-  const pass = process.env.KITCHEN_PASSCODE;
-  if (!pass && process.env.NODE_ENV === "production") return Response.json({ error: "passcode_not_configured" }, { status: 503 });
-  if (!parsed.success) return bad();
-  if (pass && parsed.data.passcode !== pass) return unauthorized();
-  const res = Response.json({ ok: true });
-  const token = await passToken(pass ?? "");
-  res.headers.append(
-    "set-cookie",
-    `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
-  );
-  return res;
-}
 
 async function ingredientFor(db: Db, restaurantId: number, id: number) {
   const [ing] = await db

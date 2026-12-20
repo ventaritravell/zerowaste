@@ -15,9 +15,9 @@ Built for **Arbiter Hacks V1 — Theme Track: Rethinking Waste**.
 | Screen | Path | Who |
 | --- | --- | --- |
 | Dashboard — money thrown away, weekly waste rate, where it went | `/` | owner (public read) |
-| Bin camera — log throws by camera, photo, or by hand | `/bin` | kitchen (passcode) |
-| Supplier orders — generate, email, CSV, accept | `/orders` | owner (passcode) |
-| Deliveries — record what came in | `/deliveries` | kitchen (passcode) |
+| Bin camera — log throws by camera, photo, or by hand | `/bin` | kitchen (open, no sign-in) |
+| Supplier orders — generate, email, CSV, accept | `/orders` | owner (open, no sign-in) |
+| Deliveries — record what came in | `/deliveries` | kitchen (open, no sign-in) |
 | Public badge + QR | `/badge/verde-smoothies` | anyone |
 
 ## How the AI is used
@@ -42,12 +42,12 @@ Needs Node 20+.
 
 ```bash
 npm install
-cp .env.example .env.local   # add GEMINI_API_KEY and a KITCHEN_PASSCODE
+cp .env.example .env.local   # add GEMINI_API_KEY
 npm run db:seed              # demo smoothie bar "Verde Smoothie Bar" with 3 weeks of data
 npm run dev                  # http://localhost:3000
 ```
 
-With no `DATABASE_URL`, data lives in an embedded Postgres (PGlite) under `.data/`. Without `GEMINI_API_KEY` everything works except camera recognition (log by hand). Without `KITCHEN_PASSCODE` the kitchen screens are open in local dev; in production they stay locked until it is set.
+With no `DATABASE_URL`, data lives in an embedded Postgres (PGlite) under `.data/`. Without `GEMINI_API_KEY` everything works except camera recognition (log by hand). There is no sign-in: every screen opens straight away, locally and in production.
 
 ```bash
 npm test                     # 44 unit + integration tests (domain logic, routes, queries)

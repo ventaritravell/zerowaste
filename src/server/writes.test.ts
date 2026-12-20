@@ -4,44 +4,37 @@ import { createMemoryDb, type Db } from "@/db/client";
 import { seed } from "@/db/seed";
 import { deliveries, wasteLogs } from "@/db/schema";
 import { getKgAvoided, getRestaurant } from "@/db/queries";
-import { passToken, isAuthorized } from "@/lib/auth";
+import { isAuthorized } from "@/lib/auth";
 import { shiftWeek } from "@/domain/week";
 import {
   acceptOrderHandler,
   correctWasteHandler,
   deliveryHandler,
   generateOrdersHandler,
-  loginHandler,
   manualWasteHandler,
 } from "./writes";
 
 const NOW = new Date("2026-12-17T12:00:00+01:00");
 
-async function req(body: unknown, auth = true, method = "POST") {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (auth) headers.cookie = `zwk_pass=${await passToken("demo")}`;
-  return new Request("http://x/api", { method, body: JSON.stringify(body), headers });
+async function req(body: unknown, method = "POST") {
+  return new Request("http://x/api", { method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 }
 
-describe("auth", () => {
-  const prev = process.env.KITCHEN_PASSCODE;
-  beforeEach(() => {
-    process.env.KITCHEN_PASSCODE = "demo";
-  });
+describe("no sign-in", () => {
+  const env = process.env as Record<string, string | undefined>;
+  const prev = { pass: env.KITCHEN_PASSCODE, node: env.NODE_ENV };
   afterEach(() => {
-    process.env.KITCHEN_PASSCODE = prev;
+    env.KITCHEN_PASSCODE = prev.pass;
+    env.NODE_ENV = prev.node;
   });
 
-  it("accepts the right cookie and rejects others", async () => {
+  it("anyone can open the kitchen and log waste, even in production with a passcode set", async () => {
+    env.KITCHEN_PASSCODE = "demo";
+    env.NODE_ENV = "production";
     expect(await isAuthorized(await req({}))).toBe(true);
-    expect(await isAuthorized(await req({}, false))).toBe(false);
-  });
-
-  it("login sets the cookie only for the right passcode", async () => {
-    const ok = await loginHandler(await req({ passcode: "demo" }, false));
-    expect(ok.status).toBe(200);
-    expect(ok.headers.get("set-cookie")).toContain("zwk_pass=");
-    expect((await loginHandler(await req({ passcode: "nope" }, false))).status).toBe(401);
+    const db = await createMemoryDb();
+    await seed(db, NOW);
+    expect((await manualWasteHandler(await req({ ingredientId: 1, kg: 1 }), { db, now: NOW })).status).toBe(201);
   });
 });
 
@@ -49,15 +42,9 @@ describe("write handlers", () => {
   let db: Db;
   let rid: number;
   beforeEach(async () => {
-    process.env.KITCHEN_PASSCODE = "demo";
     db = await createMemoryDb();
     await seed(db, NOW);
     rid = (await getRestaurant(db, "verde-smoothies"))!.id;
-  });
-
-  it("rejects writes without the passcode cookie", async () => {
-    const res = await manualWasteHandler(await req({ ingredientId: 1, kg: 1 }, false), { db, now: NOW });
-    expect(res.status).toBe(401);
   });
 
   it("logs manual waste with catalog cost", async () => {
@@ -71,7 +58,7 @@ describe("write handlers", () => {
 
   it("corrections keep the original prediction", async () => {
     const [log] = await db.select().from(wasteLogs).limit(1);
-    const res = await correctWasteHandler(await req({ ingredientId: 2, kg: 0.3 }, true, "PATCH"), log.id, { db, now: NOW });
+    const res = await correctWasteHandler(await req({ ingredientId: 2, kg: 0.3 }, "PATCH"), log.id, { db, now: NOW });
     expect(res.status).toBe(200);
     const [row] = await db.select().from(wasteLogs).where(eq(wasteLogs.id, log.id));
     expect(row.corrected).toBe(true);

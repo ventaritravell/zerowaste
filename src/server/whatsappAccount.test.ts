@@ -73,10 +73,4 @@ describe("connecting a shop's own WhatsApp number", () => {
   it("a server already set up in its env counts as connected", async () => {
     expect(await setupState(db, SLUG, { WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "1" })).toBe("connected");
   });
-
-  it("needs the kitchen passcode", async () => {
-    env.KITCHEN_PASSCODE = "secret";
-    const res = await connectionHandler(post({ action: "skip" }), { db, env: ENV, slug: SLUG });
-    expect(res.status).toBe(401);
-  });
 });

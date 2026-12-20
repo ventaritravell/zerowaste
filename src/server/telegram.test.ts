@@ -119,12 +119,6 @@ describe("Telegram orders", () => {
     await telegramWebhookHandler(hook(bot.webhookSecret!, { message_id: 2, chat: { id: 9 }, text: "/start sGuessedCode" }), { db, reader, now: NOW, env: ENV, fetch: t.f, defer: () => {} });
     expect(await db.select().from(telegramChats)).toHaveLength(0);
   });
-
-  it("needs the kitchen passcode to connect or send", async () => {
-    env.KITCHEN_PASSCODE = "secret";
-    expect((await connect(fakeTelegram().f)).status).toBe(401);
-    expect((await telegramSendHandler(post({ supplierId: 1, text: "x" }), { db, now: NOW, env: ENV, slug: SLUG })).status).toBe(401);
-  });
 });
 
 describe("Telegram on a laptop (no webhook)", () => {

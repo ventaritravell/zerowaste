@@ -143,13 +143,6 @@ describe("importing past orders", () => {
     expect((await saveImportHandler(post({ supplierId: produceId, lines: [line] }), { db, now: NOW })).status).toBe(400);
   });
 
-  it("is closed without the kitchen passcode", async () => {
-    env.KITCHEN_PASSCODE = "secret";
-    expect((await readOrdersHandler(post({ text: CHAT }), { db, now: NOW, reader: reader([]) })).status).toBe(401);
-    expect((await saveImportHandler(post({ supplierId: produceId, lines: [] }), { db, now: NOW })).status).toBe(401);
-    expect((await supplierPhoneHandler(post({ phone: "+34600123456" }), produceId, { db })).status).toBe(401);
-  });
-
   it("saves the distributor's WhatsApp number", async () => {
     expect((await supplierPhoneHandler(post({ phone: "+34 600 12 34 56" }), produceId, { db })).status).toBe(200);
     expect((await db.select().from(suppliers).where(eq(suppliers.id, produceId)))[0].phone).toBe("+34600123456");

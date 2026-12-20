@@ -2,7 +2,6 @@
 
 import { FoodIcon } from "@/components/FoodIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { fmtAmount, fmtEur, fmtKg, parseAmount } from "@/domain/format";
 import { co2eOf } from "@/domain/metrics";
 import { LiveOverlay } from "./LiveOverlay";
@@ -58,7 +57,6 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
   const [recSince, setRecSince] = useState<number | null>(null);
   const [readouts, setReadouts] = useState<Readout[]>([]);
   const busyRef = useRef(false);
-  const router = useRouter();
 
   const streamRef = useRef<MediaStream | null>(null);
   const [asking, setAsking] = useState(false);
@@ -134,10 +132,6 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
           setNotice({ tone: "warn", text: "The camera AI isn't reachable right now. Log this throw by hand below." });
           return;
         }
-        if (res.status === 401) {
-          router.push("/login?next=/bin");
-          return;
-        }
         if (!res.ok) throw new Error(String(res.status));
         setVisionDown(false);
         const { items: found } = (await res.json()) as { items: Omit<Item, "source" | "at">[] };
@@ -169,7 +163,7 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
         setBusy(false);
       }
     },
-    [router, catalog, oldestBox],
+    [catalog, oldestBox],
   );
 
   const capture = useCallback(() => {
