@@ -18,6 +18,8 @@ import { FoodIcon } from "@/components/FoodIcon";
 import { Globe } from "@/components/today/Globe";
 import { FoodScan } from "@/components/today/FoodScan";
 import { Bin3D } from "@/components/today/Bin3D";
+import { CompostCard } from "@/components/today/CompostCard";
+import { compostFrom } from "@/domain/compost";
 import { Card } from "@/components/ui";
 import {
   DaysLeftCard,
@@ -195,6 +197,7 @@ async function DashboardContent() {
     recent,
     binToday,
     perIngredient,
+    catalog,
     today,
   } = data;
   const now = new Date();
@@ -246,6 +249,11 @@ async function DashboardContent() {
       key,
       perIngredient.filter((p) => words.some((w) => p.name.toLowerCase().includes(w))).reduce((n, p) => n + p.wastedKg, 0),
     ]),
+  );
+  // this week's fruit and veg scraps, as compost for a vegetable garden
+  const categoryOf = new Map(catalog.map((c) => [c.id, c.category]));
+  const compost = compostFrom(
+    perIngredient.map((p) => ({ name: p.name, category: categoryOf.get(p.ingredientId) ?? "other", kg: p.wastedKg })),
   );
   const ripe = [...today.ripe]
     .sort((a, b) => RIPE_ORDER.indexOf(a.slot) - RIPE_ORDER.indexOf(b.slot))
@@ -440,6 +448,9 @@ async function DashboardContent() {
             className="order-3 lg:order-none lg:col-span-2 lg:col-start-1 lg:row-start-2"
           />
         </div>
+
+        {/* the bin's scraps, offered to a vegetable garden as compost */}
+        <CompostCard compost={compost} kitchen={restaurant.name} city={restaurant.city} />
 
         {/* fruit to use first */}
         {ripe.length > 0 && (

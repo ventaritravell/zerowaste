@@ -122,7 +122,7 @@ export async function getDashboardData(db: Db, now = new Date()) {
     recent: recent.map((r) => ({ ...r, loggedAt: r.loggedAt.toISOString() })),
     binToday: binToday.map((r) => ({ ...r, loggedAt: r.loggedAt.toISOString() })),
     perIngredient: perIngredient.filter((r) => r.wastedCost > 0).sort((a, b) => b.wastedCost - a.wastedCost),
-    catalog: catalog.map((c) => ({ id: c.id, name: c.name, pricePerKg: c.pricePerKg, unit: c.unit })),
+    catalog: catalog.map((c) => ({ id: c.id, name: c.name, pricePerKg: c.pricePerKg, unit: c.unit, category: c.category })),
     today,
   };
 }
