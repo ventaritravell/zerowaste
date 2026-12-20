@@ -85,7 +85,7 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
     .values([
       // no WhatsApp numbers in the demo: the kitchen adds its distributor's real one on the orders page
       { restaurantId: rest.id, name: "Huerta Fresca", email: "pedidos@huertafresca.example" },
-      { restaurantId: rest.id, name: "Mercat Central Wholesale", email: "orders@mercatcentral.example" }, // milks & yogurt, like Makro
+      { restaurantId: rest.id, name: "Mercat Central Wholesale", email: "orders@mercatcentral.example" }, // milks & yogurt, like Metro
     ])
     .returning();
 

@@ -26,7 +26,7 @@ export class VisionUnavailableError extends Error {
 
 export const CONFIDENCE_THRESHOLD = 0.7;
 
-/** A WhatsApp chat export (text), or a photo / PDF of a Makro ticket or distributor invoice. */
+/** A WhatsApp chat export (text), or a photo / PDF of a Metro ticket or distributor invoice. */
 export type OrderSource = { text: string } | { file: { mimeType: string; data: string } };
 
 /** One ordered item read from past orders. quantity is in unit: "kg", or "L" for liquids. */

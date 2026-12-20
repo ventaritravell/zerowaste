@@ -1,7 +1,7 @@
 "use client";
 
 import { ComingSoon } from "@/components/ComingSoon";
-import { MakroMark } from "@/components/MakroMark";
+import { MetroMark } from "@/components/MetroMark";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PastOrder } from "@/db/queries";
@@ -102,7 +102,7 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
   return (
     <section aria-labelledby="past-h" className="rounded-[1.75rem] bg-white p-5 shadow-sm">
       <h2 id="past-h" className="font-display text-lg font-extrabold">Past orders</h2>
-      <p className="mt-0.5 text-sm text-ink-soft">Last 4 weeks. Add more from an exported chat or a Metro / Makro ticket.</p>
+      <p className="mt-0.5 text-sm text-ink-soft">Last 4 weeks. Add more from an exported chat or a Metro ticket.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           onClick={() => setOpen((o) => !o)}
@@ -114,9 +114,9 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
       </div>
       <ComingSoon
         className="mt-4"
-        icon={<MakroMark />}
+        icon={<MetroMark />}
         title="Read Metro orders automatically"
-        text="Link your Metro / Makro account and every order lands here by itself. For now, snap the ticket under Import."
+        text="Link your Metro account and every order lands here by itself. For now, snap the ticket under Import."
       />
       {note && <p className={`mt-3 text-sm ${note.ok ? "text-basil" : "text-tomato"}`}>{note.text}</p>}
 
@@ -149,7 +149,7 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
                   }}
                   className="rounded-full px-4 py-1.5 aria-selected:bg-white aria-selected:font-semibold aria-selected:shadow-sm"
                 >
-                  {m === "chat" ? "WhatsApp chat" : "Makro ticket"}
+                  {m === "chat" ? "WhatsApp chat" : "Metro ticket"}
                 </button>
               ))}
             </div>
@@ -173,7 +173,7 @@ export function PastOrders({ suppliers, past }: { suppliers: Array<{ id: number;
             </div>
           ) : (
             <div className="mt-4 space-y-3 text-sm">
-              <p className="text-ink-soft">Take a photo of the Makro ticket or upload the invoice PDF from your Makro account.</p>
+              <p className="text-ink-soft">Take a photo of the Metro ticket or upload the invoice PDF from your Metro account.</p>
               <input
                 type="file"
                 accept="image/*,application/pdf"

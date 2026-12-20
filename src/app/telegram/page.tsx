@@ -6,7 +6,7 @@ import { KitchenNav } from "@/components/KitchenNav";
 import { Pill } from "@/components/ui";
 import { TelegramGlyph } from "@/components/TelegramGlyph";
 import { ComingSoon } from "@/components/ComingSoon";
-import { MakroMark } from "@/components/MakroMark";
+import { MetroMark } from "@/components/MetroMark";
 import { WhatsappGlyph } from "@/components/WhatsappGlyph";
 import { getDb } from "@/db/client";
 import { currentRestaurant } from "@/server/restaurant";
@@ -144,9 +144,9 @@ async function TelegramContent() {
               title="WhatsApp"
               text="Send orders from your WhatsApp Business number." />
             <ComingSoon
-              icon={<MakroMark />}
-              title="Connect Metro / Makro"
-              text="Link your Metro / Makro account and your orders are read automatically. For now, snap the ticket on the Orders page." />
+              icon={<MetroMark />}
+              title="Connect Metro"
+              text="Link your Metro account and your orders are read automatically. For now, snap the ticket on the Orders page." />
             <p className="px-2 text-center text-xs text-ink-soft">
               <Link href="/orders" className="underline underline-offset-2">
                 Back to orders

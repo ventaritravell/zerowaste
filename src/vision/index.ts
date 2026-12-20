@@ -10,7 +10,7 @@ export function getVisionProvider(): VisionProvider {
   }
 }
 
-/** Reads past orders (WhatsApp chat exports, Makro tickets, invoices). */
+/** Reads past orders (WhatsApp chat exports, Metro tickets, invoices). */
 export function getOrderReader(): OrderReader {
   return new GeminiVision();
 }

@@ -263,7 +263,7 @@ const ORDER_SCHEMA = {
 
 function readOrdersPrompt(catalog: string[], today: Date) {
   return [
-    "These are a smoothie bar's past orders from its distributor: a WhatsApp chat export, or a photo or PDF of a Makro ticket or a supplier invoice.",
+    "These are a smoothie bar's past orders from its distributor: a WhatsApp chat export, or a photo or PDF of a Metro ticket or a supplier invoice.",
     `Today is ${today.toISOString().slice(0, 10)}. The shop's products are: ${catalog.join(", ")}.`,
     "List every product the shop ordered or received, one line per product per order.",
     "date: the order or delivery date as YYYY-MM-DD. Chat dates like 04/12/2026 are day/month/year. A ticket has one date for all its lines.",

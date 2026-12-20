@@ -64,7 +64,7 @@ function sourceFrom(body: z.infer<typeof ReadBody>): OrderSource | null {
   return { file: { mimeType: m[1], data: m[2] } };
 }
 
-/** Reads past orders (WhatsApp chat export, or a Makro ticket / invoice photo or PDF) into lines to check. Writes nothing. */
+/** Reads past orders (WhatsApp chat export, or a Metro ticket / invoice photo or PDF) into lines to check. Writes nothing. */
 export async function readOrdersHandler(req: Request, deps: { db: Db; now: Date; reader: OrderReader }): Promise<Response> {
   if (!(await isAuthorized(req))) return unauthorized();
   const parsed = ReadBody.safeParse(await req.json().catch(() => null));

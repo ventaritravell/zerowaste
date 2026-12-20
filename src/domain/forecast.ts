@@ -1,6 +1,6 @@
 /**
  * Next week's order from the last 4 weeks: what was bought (deliveries, including imported
- * WhatsApp / Makro orders) minus what the bin camera logged, so only what the kitchen really used.
+ * WhatsApp / Metro orders) minus what the bin camera logged, so only what the kitchen really used.
  */
 
 /** One 7-day window, oldest first: kg (or L) bought, kg logged in the bin, number of deliveries. */
