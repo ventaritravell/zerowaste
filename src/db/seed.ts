@@ -202,4 +202,36 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
     };
   }).filter((l) => l.loggedAt <= now);
   if (current.length) await db.insert(wasteLogs).values(current);
+  await seedTrim(db, rest.id, now);
+}
+
+/** A smoothie bar's daily trim: thrown even with a perfect order, so it's compost, never waste. */
+const DAILY_TRIM: Array<{ label: string; kg: number; hour: number; days?: number[] }> = [
+  { label: "Banana peel", kg: 0.6, hour: 11 },
+  { label: "Mango pit", kg: 0.3, hour: 13 },
+  { label: "Orange peel", kg: 0.4, hour: 16 },
+  { label: "Pineapple top", kg: 0.5, hour: 17, days: [1, 3, 5] },
+];
+
+/** Five weeks of trim throws, up to `now`, so every rolling week shows the kitchen logging the bin. */
+export async function seedTrim(db: Db, restaurantId: number, now: Date): Promise<void> {
+  const rows = [-4, -3, -2, -1, 0].flatMap((offset) => {
+    const start = shiftWeek(now, offset);
+    return [0, 1, 2, 3, 4, 5, 6].flatMap((day) =>
+      DAILY_TRIM.filter((t) => !t.days || t.days.includes(day)).map((t, j) => {
+        const kg = Math.round(t.kg * (0.8 + ((day * 3 + j * 5 + offset * 7 + 35) % 9) / 20) * 100) / 100;
+        // the cook fixed some guesses (a peel read as the whole fruit); fewer each week as fixes pile up
+        const corrected = (day * 4 + j) % (8 + offset) === 0;
+        return {
+          restaurantId, ingredientId: null, label: t.label, kg, cost: 0, confidence: corrected ? 0.62 : 0.9,
+          source: "vision" as const,
+          predictedLabel: corrected ? t.label.split(" ")[0].toLowerCase() : t.label.toLowerCase(),
+          predictedKg: corrected ? Math.round(kg * 2.5 * 100) / 100 : kg,
+          corrected, spoiled: false,
+          loggedAt: atWeekTime(start, day, t.hour),
+        };
+      }),
+    );
+  }).filter((l) => l.loggedAt <= now);
+  if (rows.length) await db.insert(wasteLogs).values(rows);
 }

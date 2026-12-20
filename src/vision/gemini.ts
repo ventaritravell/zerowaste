@@ -9,6 +9,7 @@ import {
   type ReadOrderLine,
   type VisionProvider,
 } from "./types";
+import { calibrateUnitKg } from "./unitWeights";
 import type { GenerateContentConfig, GenerateContentParameters, Part } from "@google/genai";
 
 const DetectionSchema = z.object({
@@ -33,7 +34,7 @@ const NO_HAND_CONFIDENCE = CONFIDENCE_THRESHOLD - 0.05;
  * than a single total, which came back as ~0.2 kg for almost everything.
  */
 function toDetection(d: z.infer<typeof DetectionSchema>): Detection | null {
-  const kg = d.count && d.unit_weight_kg ? d.count * d.unit_weight_kg : d.estimated_weight_kg;
+  const kg = d.count && d.unit_weight_kg ? d.count * calibrateUnitKg(d.item, d.unit_weight_kg) : d.estimated_weight_kg;
   if (!kg || kg > 50) return null;
   const confidence = d.hand_visible === false ? Math.min(d.confidence, NO_HAND_CONFIDENCE) : d.confidence;
   return { item: d.item, category: d.category, estimated_weight_kg: Math.round(kg * 1000) / 1000, confidence, spoiled: d.spoiled === true };
@@ -240,7 +241,8 @@ export function parseLocated(text: string | undefined): Located[] {
     if (!r.success) return [];
     const [y0, x0, y1, x1] = r.data.box_2d.map((n) => Math.min(1000, Math.max(0, n)));
     if (y1 <= y0 || x1 <= x0) return [];
-    const { count, unit_weight_kg: unit } = r.data;
+    const { count } = r.data;
+    const unit = r.data.unit_weight_kg && r.data.unit_weight_kg > 0 ? calibrateUnitKg(r.data.item, r.data.unit_weight_kg) : undefined;
     const kg = count && unit && count > 0 && unit > 0 && count * unit <= 50 ? Math.round(count * unit * 1000) / 1000 : null;
     return [{ item: r.data.item, box: [y0, x0, y1, x1] as Located["box"], confidence: r.data.confidence, kg }];
   });

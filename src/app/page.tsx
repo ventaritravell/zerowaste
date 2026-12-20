@@ -1,3 +1,4 @@
+import { isScrap } from "@/vision/match";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -19,7 +20,7 @@ import { Globe } from "@/components/today/Globe";
 import { FoodScan } from "@/components/today/FoodScan";
 import { Bin3D } from "@/components/today/Bin3D";
 import { CompostCard } from "@/components/today/CompostCard";
-import { compostFrom } from "@/domain/compost";
+import { COMPOST_YIELD, compostFrom } from "@/domain/compost";
 import { Card } from "@/components/ui";
 import {
   DaysLeftCard,
@@ -199,6 +200,7 @@ async function DashboardContent() {
     perIngredient,
     catalog,
     today,
+    binWeeks,
   } = data;
   const now = new Date();
   const board = await getOrderBoard(db, restaurant, now);
@@ -242,7 +244,8 @@ async function DashboardContent() {
     day: "numeric",
     month: "long",
   });
-  const todayKg = binToday.reduce((n, e) => n + e.kg, 0);
+  // trim (peels, pits) is listed but isn't food wasted
+  const todayKg = binToday.filter((e) => !isScrap(e.label)).reduce((n, e) => n + e.kg, 0);
   const todayCost = binToday.reduce((n, e) => n + e.cost, 0);
   const kgByFood = Object.fromEntries(
     Object.entries(SCAN_FOODS).map(([key, words]) => [
@@ -252,9 +255,11 @@ async function DashboardContent() {
   );
   // this week's fruit and veg scraps, as compost for a vegetable garden
   const categoryOf = new Map(catalog.map((c) => [c.id, c.category]));
-  const compost = compostFrom(
+  const fromFood = compostFrom(
     perIngredient.map((p) => ({ name: p.name, category: categoryOf.get(p.ingredientId) ?? "other", kg: p.wastedKg })),
   );
+  // the bin log's own count: compostable food plus trim (peels, pits), over the same rolling 7 days
+  const compost = { ...fromFood, scrapsKg: binWeeks[0].compostKg, compostKg: binWeeks[0].compostKg * COMPOST_YIELD };
   const ripe = [...today.ripe]
     .sort((a, b) => RIPE_ORDER.indexOf(a.slot) - RIPE_ORDER.indexOf(b.slot))
     .slice(0, 3);
@@ -419,6 +424,7 @@ async function DashboardContent() {
                       <span className="block truncate font-semibold">{e.label}</span>
                       <span className="block font-mono text-[11px] text-ink-soft">
                         {clock(e.loggedAt)} · {e.source === "manual" ? "by hand" : "camera"}
+                        {isScrap(e.label) && " · trim → compost"}
                       </span>
                     </span>
                     <span className="text-right leading-tight">
@@ -450,7 +456,14 @@ async function DashboardContent() {
         </div>
 
         {/* the bin's scraps, offered to a vegetable garden as compost */}
-        <CompostCard compost={compost} kitchen={restaurant.name} city={restaurant.city} />
+        <CompostCard
+          compost={compost}
+          kitchen={restaurant.name}
+          city={restaurant.city}
+          trimKg={binWeeks[0].trimKg}
+          binnedKg={binWeeks[0].avoidableKg}
+          history={binWeeks.map((w) => w.compostKg).reverse()}
+        />
 
         {/* fruit to use first */}
         {ripe.length > 0 && (

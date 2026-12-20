@@ -1,6 +1,8 @@
+import { isScrap } from "@/vision/match";
 import type { Db } from "@/db/client";
 import {
   getBaselineRate,
+  getBinWeeks,
   getIngredientWeeks,
   getKgAvoided,
   getRecentLogs,
@@ -25,7 +27,7 @@ async function getKitchenToday(db: Db, restaurantId: number, catalog: Awaited<Re
       .from(deliveries)
       .where(and(eq(deliveries.restaurantId, restaurantId), gte(deliveries.deliveredAt, from), lte(deliveries.deliveredAt, now))),
     db
-      .select({ id: wasteLogs.ingredientId, at: wasteLogs.loggedAt, kg: wasteLogs.kg, cost: wasteLogs.cost, spoiled: wasteLogs.spoiled })
+      .select({ id: wasteLogs.ingredientId, label: wasteLogs.label, at: wasteLogs.loggedAt, kg: wasteLogs.kg, cost: wasteLogs.cost, spoiled: wasteLogs.spoiled })
       .from(wasteLogs)
       .where(and(eq(wasteLogs.restaurantId, restaurantId), gte(wasteLogs.loggedAt, from), lte(wasteLogs.loggedAt, now))),
   ]);
@@ -57,7 +59,8 @@ async function getKitchenToday(db: Db, restaurantId: number, catalog: Awaited<Re
   const start = atWeekTime(weekStart, todayIdx - 6, 0);
   const fixable = new Set(forecast.filter((f) => f.nextKg < f.usualKg - 1e-9).map((f) => f.ingredientId));
   const days = moneyByDay(
-    logs.map((l) => ({
+    // trim (peels, pits) is compost, not waste
+    logs.filter((l) => !(l.id === null && isScrap(l.label))).map((l) => ({
       at: l.at,
       cost: l.cost,
       kg: l.kg,
@@ -102,7 +105,7 @@ import { currentRestaurant, restaurantIngredients } from "./restaurant";
 export async function getDashboardData(db: Db, now = new Date()) {
   const rest = await currentRestaurant(db);
   if (!rest) return null;
-  const [series, baselineRate, kgAvoided, recent, binToday, perIngredient, catalog] = await Promise.all([
+  const [series, baselineRate, kgAvoided, recent, binToday, perIngredient, catalog, binWeeks] = await Promise.all([
     getWeekSeries(db, rest.id, 4, now),
     getBaselineRate(db, rest.id),
     getKgAvoided(db, rest.id),
@@ -110,6 +113,7 @@ export async function getDashboardData(db: Db, now = new Date()) {
     getRecentLogs(db, rest.id, 100, dayStart(now)),
     getIngredientWeeks(db, rest.id, shiftWeek(now, 0)),
     restaurantIngredients(db, rest.id),
+    getBinWeeks(db, rest.id, now),
   ]);
   const current = series[series.length - 1];
   const today = await getKitchenToday(db, rest.id, catalog, now);
@@ -124,6 +128,7 @@ export async function getDashboardData(db: Db, now = new Date()) {
     perIngredient: perIngredient.filter((r) => r.wastedCost > 0).sort((a, b) => b.wastedCost - a.wastedCost),
     catalog: catalog.map((c) => ({ id: c.id, name: c.name, pricePerKg: c.pricePerKg, unit: c.unit, category: c.category })),
     today,
+    binWeeks,
   };
 }
 

@@ -5,6 +5,8 @@ import type { IngredientWeek } from "@/domain/orders";
 import { forecastLine, isOldBatchSpoil, ranOutDays, type ForecastLine, type WeekWindow } from "@/domain/forecast";
 import { wasteRate, weekTotals } from "@/domain/metrics";
 import { shiftWeek, weekRange } from "@/domain/week";
+import { binWeeks, type BinWeek } from "@/domain/binStats";
+import { isScrap } from "@/vision/match";
 
 export async function getRestaurant(db: Db, slug: string) {
   const [r] = await db.select().from(restaurants).where(eq(restaurants.slug, slug)).limit(1);
@@ -46,10 +48,13 @@ export async function getIngredientWindow(db: Db, restaurantId: number, start: D
   });
 }
 
-/** Waste € not matched to an ingredient (unknown items) in the week — counted in totals. */
+/**
+ * Waste not matched to an ingredient (unknown items) in the week — counted in totals.
+ * Trim (peels, pits, cores) is left out: it's thrown even with a perfect order, so it isn't waste.
+ */
 async function unmatchedCost(db: Db, restaurantId: number, start: Date, end: Date = weekRange(start).end) {
-  const [r] = await db
-    .select({ cost: sql<number>`coalesce(sum(${wasteLogs.cost}),0)`, kg: sql<number>`coalesce(sum(${wasteLogs.kg}),0)` })
+  const rows = await db
+    .select({ label: wasteLogs.label, cost: wasteLogs.cost, kg: wasteLogs.kg })
     .from(wasteLogs)
     .where(
       and(
@@ -59,7 +64,8 @@ async function unmatchedCost(db: Db, restaurantId: number, start: Date, end: Dat
         lt(wasteLogs.loggedAt, end),
       ),
     );
-  return { cost: Number(r.cost), kg: Number(r.kg) };
+  const waste = rows.filter((r) => !isScrap(r.label));
+  return { cost: waste.reduce((n, r) => n + r.cost, 0), kg: waste.reduce((n, r) => n + r.kg, 0) };
 }
 
 export type WeekSummary = {
@@ -267,4 +273,34 @@ export async function getPastOrders(db: Db, restaurantId: number, now: Date): Pr
     }
   }
   return out;
+}
+
+/** The last `weeks` rolling 7-day windows of bin logs and deliveries, newest first (see domain/binStats). */
+export async function getBinWeeks(db: Db, restaurantId: number, now: Date, weeks = 4): Promise<BinWeek[]> {
+  const since = new Date(now.getTime() - weeks * 7 * DAY);
+  const [logs, dels] = await Promise.all([
+    db
+      .select({
+        at: wasteLogs.loggedAt,
+        kg: wasteLogs.kg,
+        label: wasteLogs.label,
+        category: sql<string>`coalesce(${ingredients.category}, 'other')`,
+        ingredientId: wasteLogs.ingredientId,
+        source: wasteLogs.source,
+        corrected: wasteLogs.corrected,
+      })
+      .from(wasteLogs)
+      .leftJoin(ingredients, eq(ingredients.id, wasteLogs.ingredientId))
+      .where(and(eq(wasteLogs.restaurantId, restaurantId), gte(wasteLogs.loggedAt, since))),
+    db
+      .select({ at: deliveries.deliveredAt, kg: deliveries.kg })
+      .from(deliveries)
+      .where(and(eq(deliveries.restaurantId, restaurantId), gte(deliveries.deliveredAt, since))),
+  ]);
+  return binWeeks(
+    logs.map((l) => ({ ...l, at: new Date(l.at), hasIngredient: l.ingredientId !== null })),
+    dels.map((d) => ({ at: new Date(d.at), kg: d.kg })),
+    now,
+    weeks,
+  );
 }

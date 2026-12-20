@@ -1,40 +1,58 @@
-# Zero-Waste Kitchen
+# Kitchen Zero
 
-**A camera over the kitchen bin that stops the waste before it's bought.**
+**A camera over the kitchen bin that orders the exact amount next week — and proves it with a public badge.**
 
-Restaurants throw away food they paid for, then order the same amount again next week. Zero-Waste Kitchen closes that loop:
+Restaurants throw away food they paid for, then order the same again next week. Kitchen Zero closes that loop:
 
-1. **Bin camera** — a webcam above the kitchen bin. Every throw is identified by a vision model (item, weight, confidence) and priced at the restaurant's wholesale cost. A live counter shows the money going in the bin.
-2. **Supplier re-order engine** — compares the last 7 days of deliveries with what was thrown away and drafts next week's order per supplier: an ingredient that was 30% wasted is ordered 30% lighter (never more than half), rounded up to the supplier's pack size. Ready-to-send email + CSV. Accepting an order books it as next Monday's delivery.
-3. **Verified Zero-Waste badge** — a public page with a QR code for the window or menu. It shows the restaurant's live waste rate, computed only from bin logs and deliveries. Nobody can type the numbers in.
+1. **Bin camera** — a webcam or phone above the kitchen bin. Every throw is named, weighed and priced at the restaurant's wholesale cost. Mixed throws are split item by item.
+2. **Supplier order engine** — predicts next week's need per ingredient from the last 4 weeks of deliveries, bin logs and run-outs: a product that was 30% wasted is ordered 30% lighter (never more than half), one that ran out is ordered more, rounded to the supplier's pack size. The order goes to the supplier on **Telegram**; accepting it books next Monday's delivery.
+3. **Verified Zero-Waste badge** — a public page with a QR code for the window or menu. It shows the restaurant's live waste rate, computed only from bin logs and deliveries. Nobody can type the numbers in, and skipping the camera can't earn it (see below).
 
-Built for **Arbiter Hacks V1 — Theme Track: Rethinking Waste**.
+Built for **Arbiter Hacks V1 — Theme Track: Rethinking Waste**. The live demo is a smoothie bar in Valencia, "Verde Smoothie Bar", reset every morning.
 
 ## Screens
 
-| Screen | Path | Who |
-| --- | --- | --- |
-| Dashboard — money thrown away, weekly waste rate, where it went | `/` | owner (public read) |
-| Bin camera — log throws by camera, photo, or by hand | `/bin` | kitchen (open, no sign-in) |
-| Supplier orders — generate, email, CSV, accept | `/orders` | owner (open, no sign-in) |
-| Deliveries — record what came in | `/deliveries` | kitchen (open, no sign-in) |
-| Public badge + QR | `/badge/verde-smoothies` | anyone |
+| Screen | Path |
+| --- | --- |
+| Today — food binned this week, compost, stock and what to order | `/` |
+| Bin camera — live boxes, log throws by camera, photo, or by hand | `/bin` |
+| Orders — next week's order per supplier, send on Telegram, import past orders | `/orders` |
+| Deliveries — record what came in | `/deliveries` |
+| Telegram setup — connect the shop's own bot | `/telegram` |
+| Public badge + QR | `/badge/verde-smoothies` |
+
+There is no sign-in: every screen opens straight away.
 
 ## How the AI is used
 
-- The bin frame goes to **Gemini Flash** with the restaurant's ingredient catalog and a strict JSON schema: `{ item, category, estimated_weight_kg, confidence }`.
-- Labels are matched to the catalog (aliases, plurals, Spanish names), costed at €/kg.
-- **Human in the loop:** anything under 70% confidence, or not in the catalog, shows a one-tap confirm card. Each correction is stored next to the model's original guess and a small thumbnail, so the kitchen builds a labelled dataset of its own waste.
+Two models, each doing what it's good at:
+
+- **On-device boxes (YOLO11n).** In the browser, a YOLO11n ONNX model runs in a web worker (WebGPU or WASM) and only finds *where* food is, many times a second. A tracker glides each box between frames. YOLO's own class names are never shown: they're often wrong for kitchen food.
+- **Naming and weighing (Gemini Flash-Lite).** While something moves over the bin, up to two frames a second go to `gemini-3.1-flash-lite` (falling back to `gemini-3.5-flash-lite`) with the restaurant's ingredient catalog and a strict JSON schema. Each box gets a name, a piece count and one piece's weight, shown live in side cards (`≈ 120 g`, CO2e, on your stock list or not).
+- **Logging a throw.** Motion-triggered capture (movement over the bin, then 2 s of stillness, 5 s cooldown) sends one frame with the same schema. The reply is a **list**, one entry per item, so a mixed throw (banana peels + half a mango + spinach) logs as three rows, not one:
+  `{ item, category, count, unit_weight_kg, estimated_weight_kg, hand_visible, spoiled, confidence }`.
+- **Weight calibration.** A single overhead photo can't weigh food, so the model counts pieces and estimates one piece; the app holds that piece weight within 0.5×–1.5× of a typical piece for ~30 known items (a banana ≈ 120 g, a handful of spinach ≈ 30 g, an avocado ≈ 200 g). Dense items stop being over-guessed and leafy ones stop looking heavier than they are. With no hand in the shot to show the scale, the throw goes to the cook to check, and the confirm card has **− / + one piece** buttons.
+- **Human in the loop.** Anything under 70% confidence, or not in the catalog, shows a one-tap confirm card. Each correction is stored next to the model's original guess and a 320 px thumbnail. The bin page shows the loop working: **right first time** per week, and the number of **corrections saved as training data**.
 - If the model is unreachable, the page says so and the cook logs by hand — the numbers never stop.
-- Motion-triggered capture: the camera watches for movement over the bin, waits for 2 s of stillness, then shoots (5 s cooldown).
 
 ## How the numbers work
 
-- **Waste rate** = € thrown away ÷ € bought, per calendar week (Monday 00:00, Madrid time).
-- The **current rate** (and the badge) covers the **last 7 days**. Deliveries arrive Monday but waste builds all week, so a calendar-week rate would look perfect every Monday morning — which would be greenwashing. A rolling window always holds one weekly delivery and a full week of bin logs.
-- **Certified** only while the last-7-days rate ≤ the target (10%).
-- **One booked order per supplier per week.** Once next week's order to a supplier is accepted, regenerating won't draft another, so deliveries can't be double-counted.
-- **Food never ordered** = sum of kg cut on accepted orders.
+- **Waste rate** = € thrown away ÷ € bought.
+- **Rolling 7 days, not the calendar week.** Deliveries arrive Monday but waste builds all week, so a calendar-week rate would look perfect every Monday morning — greenwashing. The current rate (and the badge) always covers the last 7 days: one weekly delivery and a full week of bin logs.
+- **Trim isn't waste.** Peels, pits, cores and tops are thrown even with a perfect order. They're logged as **trim**: no cost, never in the waste rate, never linked to an ingredient, so the order engine won't cut oranges when only orange peels hit the bin. They go to compost.
+- **Compost.** Fruit, veg and trim (no dairy) can be offered to a nearby vegetable garden in one tap (WhatsApp, Telegram or copy). The dashboard shows kilos diverted to compost per week, next to kilos of food binned.
+- **Badge guard against under-logging.** A kitchen could look certified by not using the camera on busy shifts. Each week, throws logged per kg delivered are compared with the kitchen's previous 3 weeks. If fewer than half the usual throws were logged for the food delivered, the badge goes **on hold** until logging catches up. A quiet week (fewer deliveries too) doesn't trigger it.
+- **Certified** only while the last-7-days rate ≤ the target (10%) and there's no logging gap.
+- **One booked order per supplier per week**, so deliveries can't be double-counted.
+
+## Order channels — what's live
+
+| Channel | Status |
+| --- | --- |
+| **Telegram** | **Live.** Connect the shop's own bot with a BotFather token on `/telegram` and send each supplier their link. Orders go out from `/orders`, and supplier replies are read back into the app. |
+| Import past orders | **Live.** Paste a chat or photograph a ticket on `/orders`; the AI reads the lines into deliveries. |
+| WhatsApp Business | Built, not switched on (needs Meta approval). Shown as "coming soon". |
+| Metro account link | Coming soon. |
 
 ## Run it locally
 
@@ -43,35 +61,35 @@ Needs Node 20+.
 ```bash
 npm install
 cp .env.example .env.local   # add GEMINI_API_KEY
-npm run db:seed              # demo smoothie bar "Verde Smoothie Bar" with 3 weeks of data
+npm run db:seed              # demo smoothie bar "Verde Smoothie Bar" with 5 weeks of data
 npm run dev                  # http://localhost:3000
 ```
 
-With no `DATABASE_URL`, data lives in an embedded Postgres (PGlite) under `.data/`. Without `GEMINI_API_KEY` everything works except camera recognition (log by hand). There is no sign-in: every screen opens straight away, locally and in production.
+With no `DATABASE_URL`, data lives in an embedded Postgres (PGlite) under `.data/`. Without `GEMINI_API_KEY` everything works except camera recognition (log by hand).
 
 ```bash
-npm test                     # 44 unit + integration tests (domain logic, routes, queries)
+npm test                     # 188 unit + integration tests
 ```
 
 Deploying: see [docs/DEPLOY.md](docs/DEPLOY.md). The public demo restaurant is rebuilt every morning by a Vercel cron (`/api/cron/reseed`, needs `CRON_SECRET`) so its weeks stay current.
 
 ## Stack
 
-Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Drizzle ORM on Postgres (Supabase in production, PGlite locally) · Google Gemini Flash · Vitest.
+Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Drizzle ORM on Postgres (Supabase in production, PGlite locally) · Google Gemini Flash-Lite · YOLO11n on onnxruntime-web · Telegram Bot API · Vitest.
 
 ## Privacy
 
-Point the camera at the bin opening, not at the kitchen. Only frames taken at the moment of a throw are sent for recognition; a 320 px thumbnail is kept with each log for auditing.
+Point the camera at the bin opening, not at the kitchen. Only frames taken while something moves over the bin are sent for recognition; a 320 px thumbnail is kept with each log for auditing.
 
 ## Project layout
 
 ```
-src/domain/     pure logic: weeks, waste rate, order cuts, badge state (unit-tested)
-src/vision/     VisionProvider interface, Gemini implementation, catalog matching
-src/server/     request handlers (detect, writes, dashboard data)
+src/domain/     pure logic: weeks, waste rate, order prediction, badge, bin stats, compost (unit-tested)
+src/vision/     VisionProvider interface, Gemini implementation, catalog matching, piece weights
+src/app/bin/    camera, YOLO worker, tracker, live overlay
+src/server/     request handlers (detect, identify, writes, Telegram, imports, dashboard data)
 src/db/         schema, client (Postgres or PGlite), queries, seed
-src/app/        pages and API routes
-docs/           design, plan, submission writeup, video script, deploy guide
+docs/           submission writeup, video script, deploy guide
 ```
 
 ## License

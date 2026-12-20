@@ -186,8 +186,8 @@ describe("weight from pieces, with the hand as a ruler", () => {
   const one = (o: Record<string, unknown>) => parseDetections(JSON.stringify({ items: [{ item: "Bananas", category: "fruit", confidence: 0.9, hand_visible: true, ...o }] }))[0];
 
   it("multiplies the count by one piece's weight instead of trusting one flat guess", () => {
-    expect(one({ count: 3, unit_weight_kg: 0.12, estimated_weight_kg: 0.2 }).estimated_weight_kg).toBeCloseTo(0.36);
-    expect(one({ count: 0.5, unit_weight_kg: 0.3 }).estimated_weight_kg).toBeCloseTo(0.15);
+    expect(one({ item: "Bananas", category: "fruit", count: 3, unit_weight_kg: 0.12, estimated_weight_kg: 0.2 }).estimated_weight_kg).toBeCloseTo(0.36);
+    expect(one({ item: "Mango", category: "fruit", count: 0.5, unit_weight_kg: 0.3 }).estimated_weight_kg).toBeCloseTo(0.15);
   });
 
   it("reads a part-full carton as its fill times its size", () => {

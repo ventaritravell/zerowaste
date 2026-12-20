@@ -14,11 +14,20 @@ export function CompostCard({
   compost,
   kitchen,
   city,
+  trimKg = 0,
+  binnedKg = 0,
+  history = [],
   className = "",
 }: {
   compost: Compost;
   kitchen: string;
   city: string;
+  /** peels, pits, cores: compost, never counted as waste or cut from an order */
+  trimKg?: number;
+  /** avoidable food binned over the same 7 days */
+  binnedKg?: number;
+  /** kg diverted to compost per rolling week, oldest first */
+  history?: number[];
   className?: string;
 }) {
   const { scrapsKg, compostKg, top } = compost;
@@ -105,9 +114,32 @@ export function CompostCard({
         </div>
       </div>
       {!empty && (
-        <p className="mt-3 text-[11px] text-ink-soft">
-          Scraps lose about 70% of their weight as they turn into compost.
-        </p>
+        <div className="mt-4 grid gap-3 rounded-[1.5rem] bg-white/70 p-4 text-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end">
+          <div>
+            <p className="font-mono text-[11px] tracking-wide text-ink-soft uppercase">Diverted to compost · last 4 weeks</p>
+            <ol className="mt-2 flex h-14 items-end gap-2" aria-label="Kilos of compost per week, oldest first">
+              {history.map((kg, i) => (
+                <li key={i} className="flex w-9 flex-col items-center gap-1" title={`${fmtKg(kg)}`}>
+                  <span
+                    className={`w-full rounded-t-md ${i === history.length - 1 ? "bg-basil" : "bg-basil/35"}`}
+                    style={{ height: `${Math.max(6, (kg / Math.max(...history, 0.1)) * 40)}px` }}
+                  />
+                  <span className="font-mono text-[10px] tabular-nums text-ink-soft">{kg < 10 ? kg.toFixed(1) : Math.round(kg)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <p className="text-ink-soft">
+            This week: <b className="text-basil">{fmtKg(scrapsKg)} to compost</b> vs <b className="text-ink">{fmtKg(binnedKg)} of food binned</b>.{" "}
+            {trimKg > 0.05 && (
+              <>
+                {fmtKg(trimKg)} of it is trim (peels, pits, cores): thrown even with a perfect order, so it never counts
+                as waste or changes an order.{" "}
+              </>
+            )}
+            Scraps lose about 70% of their weight as they turn into compost.
+          </p>
+        </div>
       )}
     </section>
   );

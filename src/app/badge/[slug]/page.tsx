@@ -5,7 +5,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { getDb } from "@/db/client";
-import { getBaselineRate, getKgAvoided, getRestaurant, getWeekSeries } from "@/db/queries";
+import { getBaselineRate, getBinWeeks, getKgAvoided, getRestaurant, getWeekSeries } from "@/db/queries";
+import { loggingGap } from "@/domain/binStats";
 import { badgeState } from "@/domain/badge";
 import { fmtKg, fmtPct } from "@/domain/format";
 import { PageLoading } from "@/components/PageLoading";
@@ -34,13 +35,15 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
   if (!rest) notFound();
 
   const now = new Date();
-  const [series, baselineRate, kgAvoided] = await Promise.all([
+  const [series, baselineRate, kgAvoided, binWeeks] = await Promise.all([
     getWeekSeries(db, rest.id, 4, now),
     getBaselineRate(db, rest.id),
     getKgAvoided(db, rest.id),
+    getBinWeeks(db, rest.id, now),
   ]);
   const current = series[series.length - 1];
-  const badge = badgeState({ rate: current.rate, baselineRate, target: rest.targetWasteRate, kgAvoided });
+  const gap = loggingGap(binWeeks);
+  const badge = badgeState({ rate: current.rate, baselineRate, target: rest.targetWasteRate, kgAvoided, loggingGap: gap.flagged });
   const url = `${await siteUrl()}/badge/${rest.slug}`;
   const qr = await QRCode.toString(url, { type: "svg", margin: 0, color: { dark: "#1c2426", light: "#00000000" } });
   const updated = now.toLocaleString("en-GB", { timeZone: "Europe/Madrid", dateStyle: "medium", timeStyle: "short" });
@@ -81,10 +84,12 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
           <Seal certified={badge.certified} rateLabel={badge.rateLabel} className="h-72 w-auto sm:h-[22rem]" />
         </div>
 
-        <p className="mt-8 font-display text-sm font-semibold text-[#f2e7b8]" style={{ letterSpacing: "0.3em" }}>{badge.certified ? "ACHIEVEMENT" : "IN PROGRESS"}</p>
-        <h1 className="mt-2 font-display text-4xl font-bold sm:text-5xl">{badge.certified ? "Zero-Waste Certified" : "Not certified yet"}</h1>
+        <p className="mt-8 font-display text-sm font-semibold text-[#f2e7b8]" style={{ letterSpacing: "0.3em" }}>{badge.certified ? "ACHIEVEMENT" : badge.onHold ? "ON HOLD" : "IN PROGRESS"}</p>
+        <h1 className="mt-2 font-display text-4xl font-bold sm:text-5xl">{badge.certified ? "Zero-Waste Certified" : badge.onHold ? "Certification on hold" : "Not certified yet"}</h1>
         <p className="mt-4 text-lg leading-snug text-white/75">
-          {badge.certified
+          {badge.onHold
+            ? `The rate looks good, but only ${gap.throws} throws were logged in the last 7 days, where this kitchen's usual pace would be about ${gap.expected} for the food delivered. The badge comes back once the bin is logged as usual.`
+            : badge.certified
             ? `Earned by throwing away less than ${fmtPct(rest.targetWasteRate)} of the food this kitchen buys, over the last 7 days.`
             : `Earned once this kitchen throws away less than ${fmtPct(rest.targetWasteRate)} of the food it buys. It's at ${badge.rateLabel} now.`}
         </p>
@@ -151,9 +156,14 @@ async function BadgeContent({ params }: { params: Promise<{ slug: string }> }) {
               <li>A camera over the kitchen bin logs every throw: what it was, how much, what it cost.</li>
               <li>Deliveries are logged as they arrive. The rate is food wasted ÷ food bought, by value.</li>
               <li>It covers the last 7 days, so one quiet morning can&apos;t earn the badge.</li>
+              <li>
+                Skipping the camera can&apos;t earn it either: if far fewer throws are logged than usual for the food
+                delivered, the badge goes on hold. {binWeeks[0].throws} throws logged in the last 7 days.
+              </li>
+              <li>Peels, pits and cores are logged as trim: they go to compost and never count as waste.</li>
               <li>Nobody can type these numbers in. They&apos;re worked out from the logs each time this page loads.</li>
             </ul>
-            <p className="mt-3 text-xs text-white/45">Last checked {updated} (Madrid time)</p>
+            <p className="mt-3 text-xs text-white/45">Last checked {updated} (Madrid time) · verified by Kitchen Zero</p>
             {slug === "verde-smoothies" && <p className="mt-1 text-xs text-white/45">Verde Smoothie Bar is the demo shop: its data is simulated and resets every morning.</p>}
           </div>
           <figure className="flex flex-col items-center justify-center rounded-3xl bg-white p-4 text-center text-ink">

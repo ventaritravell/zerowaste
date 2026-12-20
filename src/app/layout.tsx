@@ -7,7 +7,7 @@ const interTight = Inter_Tight({ variable: "--font-inter-tight", subsets: ["lati
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export const metadata: Metadata = {
-  title: "Zero-Waste Kitchen",
+  title: "Kitchen Zero",
   description: "Log kitchen waste with a camera, order only what you use, and prove it with a public badge.",
 };
 

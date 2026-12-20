@@ -4,6 +4,8 @@ import { FoodIcon } from "@/components/FoodIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtAmount, fmtEur, fmtKg, parseAmount } from "@/domain/format";
 import { co2eOf } from "@/domain/metrics";
+import { pieceKg } from "@/vision/unitWeights";
+import { isScrap } from "@/vision/match";
 import { LiveOverlay } from "./LiveOverlay";
 import { RecBadge, RoboReadout, Viewfinder, type Readout } from "./CameraHud";
 
@@ -155,7 +157,7 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
         setTimeout(() => setReadouts((r) => (r === fresh ? [] : r)), READOUT_MS);
         setItems((prev) => [...found.map((f) => ({ ...f, source: "camera" as const, thumb, at: now })), ...prev]);
         setTotal((t) => t + found.reduce((s, f) => s + f.cost, 0));
-        setTotalKg((t) => t + found.reduce((s, f) => s + f.kg, 0));
+        setTotalKg((t) => t + found.filter((f) => !isScrap(f.label)).reduce((s, f) => s + f.kg, 0));
       } catch {
         setNotice({ tone: "warn", text: "Couldn't log that throw. Check the connection and try again." });
       } finally {
@@ -459,8 +461,18 @@ function ConfirmCard({
   onRemoved: (logId: number, cost: number) => void;
 }) {
   const [ingredientId, setIngredientId] = useState<number | "">(item.ingredientId ?? "");
-  const [kg, setKg] = useState(item.kg < 1 && unitOf(catalog, item.ingredientId) === "kg" ? `${Math.round(item.kg * 1000)} g` : String(item.kg));
+  const unit = unitOf(catalog, ingredientId);
+  const asText = (n: number) => (n < 1 && unit === "kg" ? `${Math.round(n * 1000)} g` : `${Math.round(n * 100) / 100} ${unit}`);
+  const [kg, setKg] = useState(asText(item.kg));
   const [saving, setSaving] = useState(false);
+  // one piece of what's picked (one banana, one handful of spinach), so a cook can fix a count in a tap
+  const pieceName = catalog.find((c) => c.id === ingredientId)?.name ?? item.label;
+  const piece = pieceKg(pieceName) ?? (unit === "kg" ? 0.05 : 0.25);
+  const step = (dir: 1 | -1) => {
+    const now = parseAmount(kg);
+    const next = Math.max(piece, Math.round(((now > 0 ? now : 0) + dir * piece) * 1000) / 1000);
+    setKg(asText(next));
+  };
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
@@ -510,6 +522,15 @@ function ConfirmCard({
           onChange={(e) => setKg(e.target.value)}
           className="w-24 rounded-full border border-steel-dark bg-white px-3 py-1"
         />
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <button type="button" aria-label="One piece less" onClick={() => step(-1)} className="h-7 w-7 rounded-full border border-steel-dark bg-white font-bold">
+          −
+        </button>
+        <button type="button" aria-label="One piece more" onClick={() => step(1)} className="h-7 w-7 rounded-full border border-steel-dark bg-white font-bold">
+          +
+        </button>
+        <span className="text-ink-soft">one piece ≈ {asText(piece)}</span>
       </div>
       {error && <p className="mt-1 text-tomato">{error}</p>}
       <div className="mt-2 flex gap-2">
