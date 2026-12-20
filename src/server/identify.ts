@@ -1,13 +1,13 @@
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { matchIngredient } from "@/vision/match";
+import { isScrap, matchIngredient } from "@/vision/match";
 import { VisionUnavailableError, type VisionProvider } from "@/vision/types";
 import { currentRestaurant, restaurantIngredients } from "./restaurant";
 
 const Body = z.object({ image: z.string().min(100).max(1_500_000) });
 
 /** Box on a 0–1 grid of the frame that was sent. */
-export type IdentifiedItem = { name: string; inCatalog: boolean; x: number; y: number; w: number; h: number; confidence: number };
+export type IdentifiedItem = { name: string; inCatalog: boolean; x: number; y: number; w: number; h: number; confidence: number; kg: number | null };
 
 const stripDataUrl = (s: string) => s.replace(/^data:image\/\w+;base64,/, "");
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -26,7 +26,8 @@ export async function identifyHandler(req: Request, deps: { db: Db; provider: Vi
   try {
     const found = await provider.locate(stripDataUrl(parsed.data.image), catalog.map((c) => c.name));
     const items: IdentifiedItem[] = found.map((f) => {
-      const match = matchIngredient(f.item, catalog);
+      // whole names only: "coconut milk" is not the shop's milk, "blood orange juice" is not Oranges
+      const match = isScrap(f.item) ? null : matchIngredient(f.item, catalog, { strict: true });
       const [y0, x0, y1, x1] = f.box.map((n) => n / 1000);
       return {
         name: match ? catalog.find((c) => c.id === match.id)!.name : titleCase(f.item),
@@ -36,6 +37,7 @@ export async function identifyHandler(req: Request, deps: { db: Db; provider: Vi
         w: Math.round((x1 - x0) * 1000) / 1000,
         h: Math.round((y1 - y0) * 1000) / 1000,
         confidence: f.confidence,
+        kg: f.kg ?? null,
       };
     });
     return Response.json({ items });

@@ -8,7 +8,8 @@ export type Detection = {
 };
 
 /** A food item and where it is: box is [ymin, xmin, ymax, xmax] on a 0–1000 grid. */
-export type Located = { item: string; box: [number, number, number, number]; confidence: number };
+/** kg: the AI's rough weight of what is in the box (pieces × one piece), or null when it gave none. */
+export type Located = { item: string; box: [number, number, number, number]; confidence: number; kg?: number | null };
 
 export interface VisionProvider {
   /** Identify food waste in a JPEG (base64, no data: prefix). Throws VisionUnavailableError when the model can't be reached. */

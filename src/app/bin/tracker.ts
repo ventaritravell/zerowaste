@@ -9,7 +9,7 @@
 
 export type Box = { x: number; y: number; w: number; h: number };
 export type FastDetection = Box & { label: string | null; score: number };
-export type NamedBox = Box & { name: string; inCatalog: boolean };
+export type NamedBox = Box & { name: string; inCatalog: boolean; kg?: number | null };
 
 export type Track = Box & {
   id: number;
@@ -19,6 +19,8 @@ export type Track = Box & {
   score: number;
   name: string | null;
   inCatalog: boolean;
+  /** Gemini's rough weight of what is in the box, for the live side readout */
+  kg: number | null;
   /** true when only Gemini has seen it: no fast-detector box to follow */
   aiOnly: boolean;
   born: number;
@@ -32,7 +34,7 @@ export type Track = Box & {
 
 const KEEP_MS = 450; // how long a box survives without a fresh detection
 const AI_ONLY_KEEP_MS = 2200; // Gemini-only boxes can't be followed, so they fade after a while
-const GLIDE_MS = 45; // time constant of the glide: small = snappier
+const GLIDE_MS = 28; // time constant of the glide: small = snappier
 const NAME_AFTER_MS = 120;
 const COAST_MS = 160; // never predict further than this past the last detection
 const REMEMBER_MS = 1200; // how long a vanished box's name waits to be reclaimed // ignore one-frame blips before asking Gemini for a name
@@ -76,9 +78,11 @@ export class Tracker {
   tracks: Track[] = [];
   /** how long a box survives without a fresh detection; raised on devices that detect less often */
   keepMs = KEEP_MS;
+  /** how far ahead a box keeps moving after a detection; raised to the gap between detections */
+  coastMs = COAST_MS;
   private nextId = 1;
   /** named boxes that vanished recently: a box reappearing nearby takes the name back */
-  private recent: { box: Box; name: string; inCatalog: boolean; gone: number }[] = [];
+  private recent: { box: Box; name: string; inCatalog: boolean; kg: number | null; gone: number }[] = [];
 
   /** Feed one frame of fast-detector boxes. */
   detect(dets: FastDetection[], now: number) {
@@ -99,7 +103,7 @@ export class Tracker {
           best.vx = best.vx * 0.4 + vx * 0.6;
           best.vy = best.vy * 0.4 + vy * 0.6;
         }
-        best.coast = COAST_MS;
+        best.coast = this.coastMs;
         best.target = { x: d.x, y: d.y, w: d.w, h: d.h };
         best.score = d.score;
         best.guess = d.label ?? best.guess;
@@ -108,7 +112,7 @@ export class Tracker {
       } else {
         const back = this.reclaim(d, now);
         this.tracks.push(
-          this.make(d, now, { guess: d.label, score: d.score, name: back?.name ?? null, inCatalog: back?.inCatalog ?? false, aiOnly: false }),
+          this.make(d, now, { guess: d.label, score: d.score, name: back?.name ?? null, inCatalog: back?.inCatalog ?? false, kg: back?.kg ?? null, aiOnly: false }),
         );
       }
     }
@@ -135,12 +139,13 @@ export class Tracker {
         free.delete(best);
         best.name = it.name;
         best.inCatalog = it.inCatalog;
+        best.kg = it.kg ?? best.kg;
         if (best.aiOnly) {
           best.target = { x: it.x, y: it.y, w: it.w, h: it.h };
           best.seen = now;
         }
       } else {
-        this.tracks.push(this.make(it, now, { guess: null, score: 1, name: it.name, inCatalog: it.inCatalog, aiOnly: true }));
+        this.tracks.push(this.make(it, now, { guess: null, score: 1, name: it.name, inCatalog: it.inCatalog, kg: it.kg ?? null, aiOnly: true }));
       }
     }
   }
@@ -167,7 +172,7 @@ export class Tracker {
     return this.tracks.filter((t) => !t.name && now - t.born >= NAME_AFTER_MS);
   }
 
-  private make(b: Box, now: number, rest: Pick<Track, "guess" | "score" | "name" | "inCatalog" | "aiOnly">): Track {
+  private make(b: Box, now: number, rest: Pick<Track, "guess" | "score" | "name" | "inCatalog" | "kg" | "aiOnly">): Track {
     const box = { x: b.x, y: b.y, w: b.w, h: b.h };
     return { id: this.nextId++, ...box, target: { ...box }, born: now, seen: now, vx: 0, vy: 0, coast: 0, ...rest };
   }
@@ -176,7 +181,7 @@ export class Tracker {
     const keep: Track[] = [];
     for (const t of this.tracks) {
       if (now - t.seen <= (t.aiOnly ? Math.max(AI_ONLY_KEEP_MS, this.keepMs) : this.keepMs)) keep.push(t);
-      else if (t.name) this.recent.push({ box: { ...t.target }, name: t.name, inCatalog: t.inCatalog, gone: now });
+      else if (t.name) this.recent.push({ box: { ...t.target }, name: t.name, inCatalog: t.inCatalog, kg: t.kg, gone: now });
     }
     this.tracks = keep;
     this.recent = this.recent.filter((r) => now - r.gone <= REMEMBER_MS);

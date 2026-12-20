@@ -40,3 +40,8 @@ export function matchIngredient(label: string, ingredients: Candidate[], { stric
   const token = entries.find((e) => !e.k.includes(" ") && tokens.has(e.k));
   return token ? { id: token.id } : null;
 }
+
+const SCRAP = /\b(peels?|rinds?|cores?|pits?|stones?|husks?|skins?|stems?|stalks?|tops?)$/i;
+
+/** Peels, rinds, cores, pits: what's left after prep. Never the ingredient itself, and never money lost. */
+export const isScrap = (label: string) => SCRAP.test(label.trim());

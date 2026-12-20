@@ -60,29 +60,62 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
   const busyRef = useRef(false);
   const router = useRouter();
 
-  useEffect(() => {
-    let stream: MediaStream | null = null;
-    let cancelled = false;
-    const md = navigator.mediaDevices;
-    (md
-      ? md.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "environment" }, audio: false })
-      : Promise.reject(new Error("no camera api"))
-    )
-      .then((s) => {
-        if (cancelled) return s.getTracks().forEach((t) => t.stop());
-        stream = s;
-        setCamError(null); // the page can be kept alive between visits; drop a stale "camera not available"
-        if (videoRef.current) {
-          videoRef.current.srcObject = s;
-          videoRef.current.onloadedmetadata = () => setReady(true);
-        }
-      })
-      .catch(() => setCamError("Camera not available. Allow camera access, or use a photo or log by hand."));
-    return () => {
-      cancelled = true;
-      stream?.getTracks().forEach((t) => t.stop());
-    };
+  const streamRef = useRef<MediaStream | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  // Asks the browser for the camera. Runs once on load, and again from the "Turn on camera" button:
+  // a click counts as a user gesture, so browsers that skipped or quietly blocked the first ask show it again.
+  const startCamera = useCallback(async () => {
+    const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    if (!md?.getUserMedia) {
+      setCamError(
+        window.isSecureContext
+          ? "This browser can't open the camera. Open the page in Chrome, Edge or Safari."
+          : "The camera only works on a secure (https) address. Open the page from its https link.",
+      );
+      return;
+    }
+    setAsking(true);
+    try {
+      let s: MediaStream;
+      try {
+        s = await md.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "environment" }, audio: false });
+      } catch (e) {
+        // some webcams refuse the size hints; any camera will do
+        if ((e as DOMException)?.name !== "OverconstrainedError") throw e;
+        s = await md.getUserMedia({ video: true, audio: false });
+      }
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = s;
+      setCamError(null);
+      if (videoRef.current) {
+        videoRef.current.srcObject = s;
+        videoRef.current.onloadedmetadata = () => setReady(true);
+      }
+    } catch (e) {
+      const name = (e as DOMException)?.name;
+      setCamError(
+        name === "NotAllowedError" || name === "SecurityError"
+          ? "The browser is blocking the camera. Click the camera or lock icon next to the web address, set Camera to Allow, then tap Turn on camera."
+          : name === "NotFoundError" || name === "OverconstrainedError"
+            ? "No camera was found on this device. Plug one in, or upload a photo below."
+            : name === "NotReadableError" || name === "AbortError"
+              ? "Another app is using the camera. Close it (Zoom, Teams, another tab), then tap Turn on camera."
+              : "The camera didn't start. Tap Turn on camera to try again, or upload a photo below.",
+      );
+    } finally {
+      setAsking(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => void startCamera(), 0);
+    return () => {
+      clearTimeout(t);
+      streamRef.current?.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+    };
+  }, [startCamera]);
 
   const send = useCallback(
     async (image: string, thumb: string) => {
@@ -211,11 +244,21 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
         <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
         <Viewfinder recording={auto} />
         <LiveOverlay videoRef={videoRef} ready={ready} />
-        {camError && (
-          <div className="absolute inset-0 grid place-items-center p-8 text-center">
+        {!ready && (camError || asking) && (
+          <div className="absolute inset-0 z-10 grid place-items-center bg-black/60 p-8 text-center">
             <div className="max-w-sm text-white/85">
-              <p className="font-display text-2xl font-extrabold">Camera is off</p>
-              <p className="mt-2 text-sm text-white/65">{camError}</p>
+              <p className="font-display text-2xl font-extrabold">{asking ? "Waiting for camera permission" : "Camera is off"}</p>
+              <p className="mt-2 text-sm text-white/70">
+                {asking ? "Your browser is asking to use the camera. Choose Allow." : camError}
+              </p>
+              {!asking && (
+                <button
+                  onClick={() => void startCamera()}
+                  className="mt-5 rounded-full bg-lime px-6 py-3 font-display text-lg font-black text-white shadow-lg shadow-black/30 hover:brightness-110"
+                >
+                  Turn on camera
+                </button>
+              )}
             </div>
           </div>
         )}

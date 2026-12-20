@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createMemoryDb, type Db } from "@/db/client";
 import { seed } from "@/db/seed";
 import { wasteLogs } from "@/db/schema";
-import { matchIngredient } from "./match";
+import { isScrap, matchIngredient } from "./match";
 import { CONFIDENCE_THRESHOLD, VisionUnavailableError, type Detection, type VisionProvider } from "./types";
 import { DEFAULT_GEMINI_MODELS, GeminiVision, detectPrompt, geminiModelsFrom, parseDetections } from "./gemini";
 import { detectHandler } from "@/server/detect";
@@ -21,6 +21,13 @@ describe("matchIngredient", () => {
     expect(matchIngredient("red pepper", catalog)?.id).toBe(2);
     expect(matchIngredient("limon", catalog)?.id).toBe(3);
     expect(matchIngredient("banana", catalog)).toBeNull();
+  });
+});
+
+describe("isScrap", () => {
+  it("knows peels, rinds, cores and pits from the food itself", () => {
+    for (const s of ["banana peel", "Orange peels", "lemon rind", "apple core", "avocado pit", "mango skin", "pineapple top"]) expect(isScrap(s)).toBe(true);
+    for (const s of ["banana", "peeled orange", "lemons", "top-shelf yogurt"]) expect(isScrap(s)).toBe(false);
   });
 });
 
@@ -122,6 +129,15 @@ describe("detectHandler", () => {
     expect(json.items.map((i: { needsReview: boolean }) => i.needsReview)).toEqual([true, true]);
     expect(json.items[1].ingredientId).toBeNull();
     expect(json.items[1].cost).toBe(0);
+  });
+
+  it("logs a peel as a scrap: its own name, no cost, nothing to check", async () => {
+    const res = await detectHandler(req({ image: IMG }), {
+      db,
+      provider: fake(async () => [{ item: "banana peel", category: "produce", estimated_weight_kg: 0.04, confidence: 0.9 }]),
+    });
+    const [peel] = (await res.json()).items;
+    expect(peel).toMatchObject({ label: "Banana peel", ingredientId: null, cost: 0, needsReview: false });
   });
 
   it("returns an empty list when nothing is detected", async () => {

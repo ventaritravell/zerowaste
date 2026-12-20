@@ -1,22 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { fmtKg } from "@/domain/format";
+import { co2eOf } from "@/domain/metrics";
 import { coverTransform, toScreenBox } from "./overlay";
 import { Tracker, type NamedBox } from "./tracker";
 import type { YoloBox } from "./yolo";
 
-const ASK_GAP_MS = 700; // at most ~1.4 naming calls a second, and only while something new is on screen
+const ASK_GAP_MS = 500; // at most ~2 naming calls a second, and only while something new is on screen
 const SCAN_GAP_MS = 1800; // looking for food YOLO can't see, only while the picture moves
 const RETRY_REJECTED_MS = 2500;
 const SCAN = "#8f97ff";
-// The foods YOLO itself can name (COCO classes), shown the moment it sees them; Gemini names the rest
-// and can still rename these. Below this score YOLO's guess is too shaky to show.
-const YOLO_FOODS: Record<string, string> = { banana: "Banana", apple: "Apple", orange: "Orange", broccoli: "Broccoli", carrot: "Carrot" };
-const SHOW_GUESS_ABOVE = 0.3;
+// YOLO only says *where* food is. Its own names (COCO's "apple", "orange") called lemons oranges and
+// tomatoes apples, so they are never shown: a box says "scanning…" until Gemini names it.
 const INK = "#0b0d12";
+/** Frames go to YOLO at this width: it works at 640 px anyway, and a smaller picture moves faster. */
+const YOLO_FRAME_W = 640;
+const MAX_CARDS = 4;
+
+export type LiveItem = { id: number; n: number; name: string; kg: number | null; inCatalog: boolean };
 
 function frameJpeg(v: HTMLVideoElement) {
-  const scale = Math.min(1, 512 / v.videoWidth);
+  // big enough for Gemini to tell a lemon from an orange
+  const scale = Math.min(1, 768 / v.videoWidth);
   const c = document.createElement("canvas");
   c.width = Math.round(v.videoWidth * scale);
   c.height = Math.round(v.videoHeight * scale);
@@ -33,6 +39,7 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<"loading" | "on" | "off">("loading");
   const [aiNote, setAiNote] = useState<string | null>(null);
+  const [live, setLive] = useState<LiveItem[]>([]);
 
   useEffect(() => {
     if (!ready) return;
@@ -49,6 +56,9 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
     let lastMotion = 0;
     let lastSample = 0;
     let prevLuma: Uint8ClampedArray | null = null;
+    let sentW = 0; // width of the frame YOLO is working on, to scale its boxes back to the video
+    let liveKey = "";
+    let lastLive = 0;
     const rejectedAt = new Map<number, number>();
     const tracker = new Tracker();
     const sample = document.createElement("canvas");
@@ -82,13 +92,19 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
         const v = videoRef.current;
         const at = performance.now();
         // slow devices detect less often: keep boxes alive across the gap so they don't blink
-        if (lastResult) tracker.keepMs = Math.min(1500, Math.max(450, (at - lastResult) * 2.5));
+        if (lastResult) {
+          const gap = at - lastResult;
+          tracker.keepMs = Math.min(1500, Math.max(450, gap * 2.5));
+          // keep a moving box moving until the next detection lands, so it follows the hand
+          tracker.coastMs = Math.min(320, Math.max(120, gap * 1.2));
+        }
         lastResult = at;
-        if (!v?.videoWidth || !view.cw) return;
+        if (!v?.videoWidth || !view.cw || !sentW) return;
+        const k = v.videoWidth / sentW;
         const t = coverTransform(v.videoWidth, v.videoHeight, view.cw, view.ch);
         tracker.detect(
-          m.boxes!.map((b) => ({ ...toScreenBox({ originX: b.x, originY: b.y, width: b.w, height: b.h }, t),
-            label: YOLO_FOODS[b.label] && b.score >= SHOW_GUESS_ABOVE ? b.label : null,
+          m.boxes!.map((b) => ({ ...toScreenBox({ originX: b.x * k, originY: b.y * k, width: b.w * k, height: b.h * k }, t),
+            label: null,
             score: b.score,
           })),
           at,
@@ -117,12 +133,13 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
           return;
         }
         setAiNote(null);
-        const { items } = (await res.json()) as { items: { name: string; inCatalog: boolean; x: number; y: number; w: number; h: number }[] };
+        const { items } = (await res.json()) as { items: { name: string; inCatalog: boolean; kg: number | null; x: number; y: number; w: number; h: number }[] };
         const t = coverTransform(v.videoWidth, v.videoHeight, cw, ch);
         const named: NamedBox[] = items.map((i) => ({
           ...toScreenBox({ originX: i.x * v.videoWidth, originY: i.y * v.videoHeight, width: i.w * v.videoWidth, height: i.h * v.videoHeight }, t),
           name: i.name,
           inCatalog: i.inCatalog,
+          kg: i.kg,
         }));
         const at = performance.now();
         tracker.name(named, at, shot);
@@ -158,7 +175,13 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
       view = { cw, ch };
       if (yoloReady && !inFlight && v.readyState >= 2) {
         inFlight = true;
-        createImageBitmap(v)
+        const w = Math.min(YOLO_FRAME_W, v.videoWidth);
+        const h = Math.round((v.videoHeight * w) / v.videoWidth);
+        createImageBitmap(v, { resizeWidth: w, resizeHeight: h, resizeQuality: "low" })
+          .then((bitmap) => {
+            sentW = bitmap.width;
+            return bitmap;
+          })
           .then((bitmap) => worker.postMessage({ type: "frame", bitmap }, [bitmap]))
           .catch(() => {
             inFlight = false;
@@ -182,17 +205,32 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
 
       const waiting = tracker.unnamed(now).filter((t) => !rejectedAt.has(t.id) || now - rejectedAt.get(t.id)! > RETRY_REJECTED_MS);
       const wantsNames = waiting.length > 0 && now - lastAsk > ASK_GAP_MS;
-      const wantsScan = tracker.tracks.length === 0 && now - lastMotion < 1500 && now - lastAsk > SCAN_GAP_MS;
+      // look again while things move, even with boxes up: peels and leaves YOLO can't box still get found
+      const wantsScan = now - lastMotion < 1500 && now - lastAsk > SCAN_GAP_MS;
       if (!asking && now > backoffUntil && (wantsNames || wantsScan)) void ask(v, cw, ch, now);
+
+      // the side cards follow the named boxes; React only re-renders when what they say changes
+      // numbered left to right, so a box and its card share a number that doesn't jump when a box is re-found
+      const namedTracks = tracker.tracks.filter((b) => b.name).sort((a, b) => a.target.x - b.target.x);
+      const numberOf = new Map(namedTracks.map((b, i) => [b.id, i + 1]));
+      if (now - lastLive > 200) {
+        lastLive = now;
+        const items: LiveItem[] = namedTracks
+          .slice(0, MAX_CARDS)
+          .map((b) => ({ id: b.id, n: numberOf.get(b.id)!, name: b.name!, kg: b.kg, inCatalog: b.inCatalog }));
+        const key = items.map((i) => `${i.n}:${i.name}:${i.kg}:${i.inCatalog}`).join("|");
+        if (key !== liveKey) {
+          liveKey = key;
+          setLive(items);
+        }
+      }
 
       ctx.textBaseline = "middle";
       for (const b of tracker.tracks) {
-        const yoloName = b.guess ? YOLO_FOODS[b.guess] : undefined;
-        const rejected = !b.name && !yoloName && rejectedAt.has(b.id);
-        if (rejected) continue;
-        // Gemini's name wins; until it answers, YOLO's own name for the foods it knows, else SCANNING
-        const named = !!(b.name || yoloName);
-        const text = (b.name ?? yoloName ?? "scanning…").toLowerCase();
+        if (!b.name && rejectedAt.has(b.id)) continue;
+        const named = !!b.name;
+        const n = numberOf.get(b.id);
+        const text = named ? `${n} · ${b.name!.toLowerCase()}${b.kg ? ` · ≈${fmtKg(b.kg)}` : ""}` : "scanning…";
         if (named) {
           // corner brackets, like the boxes on the presentation page
           const k = Math.max(10, Math.min(28, b.w / 4, b.h / 4));
@@ -241,11 +279,50 @@ export function LiveOverlay({ videoRef, ready }: { videoRef: RefObject<HTMLVideo
   return (
     <>
       <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
+      {ready && live.length > 0 && <LiveCards items={live} />}
       {ready && chip && (
         <span className="absolute top-[4.25rem] left-6 rounded-full bg-black/60 px-3 py-1 font-mono text-[11px] tracking-wider text-white/80 uppercase sm:left-8">
           {chip}
         </span>
       )}
     </>
+  );
+}
+
+/** One card per named food on the right of the picture: what it is, about how much, and its CO2e. */
+function LiveCards({ items }: { items: LiveItem[] }) {
+  return (
+    <div
+      aria-live="polite"
+      className="pointer-events-none absolute top-28 right-4 flex w-[min(14rem,42vw)] flex-col gap-2 sm:right-8 sm:w-56"
+    >
+      {items.map((it) => (
+        <div
+          key={`${it.n}-${it.name}`}
+          className="print-in rounded-[14px] border border-white/12 bg-[#0b0c10d9] px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-white shadow-xl backdrop-blur-sm"
+        >
+          <p className="mb-0.5 flex items-center justify-between text-[11px] text-scan">
+            <span>zwk-vision · #{it.n}</span>
+            <span className="rec-blink" aria-hidden>
+              █
+            </span>
+          </p>
+          <p className="truncate">
+            <span className="text-white/55">ITEM.... </span>
+            {it.name}
+          </p>
+          <p>
+            <span className="text-white/55">WEIGHT.. </span>
+            {it.kg ? `≈ ${fmtKg(it.kg)}` : "weighing…"}
+          </p>
+          {it.kg ? (
+            <p>
+              <span className="text-white/55">CO2E.... </span>≈ {fmtKg(co2eOf(it.kg))}
+            </p>
+          ) : null}
+          <p className={it.inCatalog ? "text-[#7dffb0]" : "text-white/55"}>{it.inCatalog ? "✓ on your stock list" : "not on your stock list"}</p>
+        </div>
+      ))}
+    </div>
   );
 }

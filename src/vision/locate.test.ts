@@ -16,8 +16,20 @@ describe("parseLocated", () => {
         { item: "", box_2d: [1, 2, 3, 4], confidence: 0.9 },
       ],
     });
-    expect(parseLocated(text)).toEqual([{ item: "tomato", box: [100, 200, 300, 400], confidence: 0.9 }]);
+    expect(parseLocated(text)).toEqual([{ item: "tomato", box: [100, 200, 300, 400], confidence: 0.9, kg: null }]);
     expect(parseLocated("nope")).toEqual([]);
+  });
+
+  it("weighs each food as pieces × one piece, for the live side readout", () => {
+    const text = JSON.stringify({
+      items: [
+        { item: "banana", box_2d: [0, 0, 500, 500], confidence: 0.9, count: 3, unit_weight_kg: 0.12 },
+        { item: "kiwi", box_2d: [0, 0, 500, 500], confidence: 0.9, count: 0, unit_weight_kg: 0.08 },
+      ],
+    });
+    const [banana, kiwi] = parseLocated(text);
+    expect(banana.kg).toBeCloseTo(0.36);
+    expect(kiwi.kg).toBeNull();
   });
 
   it("clamps boxes that spill past the frame edge", () => {
@@ -60,14 +72,17 @@ describe("identifyHandler", () => {
       db,
       provider: provider(async () => [
         { item: "strawberry", box: [100, 200, 300, 600], confidence: 0.9 },
-        { item: "pomegranate", box: [0, 0, 1000, 1000], confidence: 0.7 },
+        { item: "pomegranate", box: [0, 0, 1000, 1000], confidence: 0.7, kg: 0.3 },
+        { item: "coconut milk", box: [0, 0, 500, 500], confidence: 0.8 },
       ]),
     });
     expect(res.status).toBe(200);
     const { items } = await res.json();
     expect(items).toEqual([
-      { name: "Strawberries", inCatalog: true, x: 0.2, y: 0.1, w: 0.4, h: 0.2, confidence: 0.9 },
-      { name: "Pomegranate", inCatalog: false, x: 0, y: 0, w: 1, h: 1, confidence: 0.7 },
+      { name: "Strawberries", inCatalog: true, x: 0.2, y: 0.1, w: 0.4, h: 0.2, confidence: 0.9, kg: null },
+      { name: "Pomegranate", inCatalog: false, x: 0, y: 0, w: 1, h: 1, confidence: 0.7, kg: 0.3 },
+      // a different food that only shares a word with a catalog item keeps its own name
+      { name: "Coconut milk", inCatalog: false, x: 0, y: 0, w: 0.5, h: 0.5, confidence: 0.8, kg: null },
     ]);
     expect((await db.select().from(wasteLogs)).length).toBe(before);
   });

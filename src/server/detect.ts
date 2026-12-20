@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { wasteLogs } from "@/db/schema";
-import { matchIngredient } from "@/vision/match";
+import { isScrap, matchIngredient } from "@/vision/match";
 import { CONFIDENCE_THRESHOLD, VisionUnavailableError, type VisionProvider } from "@/vision/types";
 import { currentRestaurant, restaurantIngredients } from "./restaurant";
 
@@ -22,6 +22,8 @@ export type DetectedItem = {
 };
 
 const stripDataUrl = (s: string) => s.replace(/^data:image\/\w+;base64,/, "");
+
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export async function detectHandler(req: Request, deps: { db: Db; provider: VisionProvider }): Promise<Response> {
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -45,7 +47,9 @@ export async function detectHandler(req: Request, deps: { db: Db; provider: Visi
 
   const items: DetectedItem[] = [];
   for (const d of detections) {
-    const match = matchIngredient(d.item, catalog);
+    // a banana peel is a scrap for the compost, not a banana thrown away: no ingredient, no cost
+    const scrap = isScrap(d.item);
+    const match = scrap ? null : matchIngredient(d.item, catalog);
     const ing = match ? catalog.find((c) => c.id === match.id)! : null;
     const kg = Math.round(d.estimated_weight_kg * 1000) / 1000;
     const cost = ing ? kg * ing.pricePerKg : 0;
@@ -54,7 +58,7 @@ export async function detectHandler(req: Request, deps: { db: Db; provider: Visi
       .values({
         restaurantId: rest.id,
         ingredientId: ing?.id ?? null,
-        label: ing?.name ?? d.item,
+        label: ing?.name ?? titleCase(d.item),
         kg,
         cost,
         confidence: d.confidence,
@@ -67,12 +71,12 @@ export async function detectHandler(req: Request, deps: { db: Db; provider: Visi
       .returning({ id: wasteLogs.id });
     items.push({
       logId: row.id,
-      label: ing?.name ?? d.item,
+      label: ing?.name ?? titleCase(d.item),
       kg,
       cost,
       confidence: d.confidence,
       ingredientId: ing?.id ?? null,
-      needsReview: d.confidence < CONFIDENCE_THRESHOLD || !ing,
+      needsReview: d.confidence < CONFIDENCE_THRESHOLD || (!ing && !scrap),
       spoiled: d.spoiled === true,
     });
   }

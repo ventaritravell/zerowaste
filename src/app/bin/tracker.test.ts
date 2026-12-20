@@ -12,6 +12,17 @@ describe("iou", () => {
 });
 
 describe("Tracker", () => {
+  it("keeps the AI's weight with the box, and through a short disappearance", () => {
+    const t = new Tracker();
+    t.detect([{ ...box(100, 100), label: null, score: 0.8 }], 0);
+    t.name([{ ...box(100, 100), name: "Bananas", inCatalog: true, kg: 0.36 }], 200);
+    expect(t.tracks[0].kg).toBe(0.36);
+    t.detect([], 1000); // out of sight
+    expect(t.tracks).toHaveLength(0);
+    t.detect([{ ...box(110, 100), label: null, score: 0.8 }], 1100); // back nearby
+    expect(t.tracks[0]).toMatchObject({ name: "Bananas", kg: 0.36 });
+  });
+
   it("keeps boxes alive longer when detections come less often (slow phones)", () => {
     const t = new Tracker();
     t.detect([{ ...box(100, 100), label: null, score: 0.8 }], 0);

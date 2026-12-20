@@ -92,6 +92,7 @@ export function detectPrompt(catalog: string[]) {
     "spoiled: true when the food has gone off (brown or black patches, mould, very soft or collapsing, slimy or wilted leaves, an expired carton); false for food that still looks fine, peels, pits and leftovers.",
     "estimated_weight_kg is count × unit_weight_kg. hand_visible says whether a hand is in the photo to size things against.",
     "confidence is 0–1: how sure you are about the item AND the amount.",
+    "Peels, rinds, cores, pits and tops count too: list them as their own item named \"<fruit> peel\" (or rind, core, pit, top), e.g. \"banana peel\", \"orange peel\", \"apple core\", \"avocado pit\", \"pineapple top\", never as the whole fruit. Weigh them as scraps: a banana peel ≈ 0.04, an orange peel ≈ 0.06, an apple core ≈ 0.02, an avocado pit ≈ 0.05, a mango pit and skin ≈ 0.07, a pineapple top and rind ≈ 0.5.",
     "Ignore the bin, bags and non-food, and never list the hand itself. If no food is visible, return an empty items array.",
   ].join("\n");
 }
@@ -193,8 +194,10 @@ const LOCATE_SCHEMA = {
           item: { type: "string" },
           box_2d: { type: "array", items: { type: "number" } },
           confidence: { type: "number" },
+          count: { type: "number" },
+          unit_weight_kg: { type: "number" },
         },
-        required: ["item", "box_2d", "confidence"],
+        required: ["item", "box_2d", "confidence", "count", "unit_weight_kg"],
       },
     },
   },
@@ -205,8 +208,10 @@ function locatePrompt(catalog: string[]) {
   return [
     "This is a live frame from a camera over the bin of a smoothie bar (fruit, greens, milks, yogurt).",
     `The shop's ingredient catalog is: ${catalog.join(", ")}.`,
-    "Find every distinct piece of food and name what it really is.",
+    "Peels, rinds, cores, pits and tops are food scraps too: give each its own box named \"<fruit> peel\" (or rind, core, pit, top), e.g. \"banana peel\", \"orange peel\", \"apple core\", never the whole fruit. One piece weighs: a banana peel ≈ 0.04, an orange peel ≈ 0.06, an apple core ≈ 0.02, an avocado pit ≈ 0.05.",
+    "Find every distinct food (a pile of the same fruit is one item with one box) and name what it really is. Look closely at colour, skin and shape: a lemon is not an orange, a tomato is not an apple, a lime is not a kiwi.",
     "Use a catalog name only when the food really is that ingredient; otherwise give its own short plain name (a banana is \"banana\", never a catalog item that merely looks similar).",
+    "count: how many pieces are in the box (fractions allowed: half a mango = 0.5). unit_weight_kg: what ONE piece weighs at the size you see, using a hand as a ruler when one is in the shot (a banana ≈ 0.12, a strawberry ≈ 0.015, a mango ≈ 0.3, an orange ≈ 0.2, an apple ≈ 0.18, a lemon ≈ 0.1, an avocado ≈ 0.2, a handful of spinach ≈ 0.03, a milk carton = 1).",
     "box_2d is [ymin, xmin, ymax, xmax] scaled 0–1000. confidence is 0–1.",
     "Ignore hands, people, the bin, bags, packaging and anything that is not food. No food visible → empty items array.",
   ].join("\n");
@@ -216,6 +221,8 @@ const LocatedSchema = z.object({
   item: z.string().min(1),
   box_2d: z.array(z.number()).length(4),
   confidence: z.number().min(0).max(1),
+  count: z.number().optional(),
+  unit_weight_kg: z.number().optional(),
 });
 
 /** Parses Gemini's located items; boxes are clamped to 0–1000 and must have positive size. */
@@ -233,7 +240,9 @@ export function parseLocated(text: string | undefined): Located[] {
     if (!r.success) return [];
     const [y0, x0, y1, x1] = r.data.box_2d.map((n) => Math.min(1000, Math.max(0, n)));
     if (y1 <= y0 || x1 <= x0) return [];
-    return [{ item: r.data.item, box: [y0, x0, y1, x1] as Located["box"], confidence: r.data.confidence }];
+    const { count, unit_weight_kg: unit } = r.data;
+    const kg = count && unit && count > 0 && unit > 0 && count * unit <= 50 ? Math.round(count * unit * 1000) / 1000 : null;
+    return [{ item: r.data.item, box: [y0, x0, y1, x1] as Located["box"], confidence: r.data.confidence, kg }];
   });
 }
 
