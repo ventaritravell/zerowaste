@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createMemoryDb, type Db } from "@/db/client";
 import { seed } from "@/db/seed";
 import { wasteLogs } from "@/db/schema";
-import { GeminiVision, parseLocated } from "./gemini";
+import { GeminiVision, parseBin, parseLocated, quotaWaitMs } from "./gemini";
 import { VisionUnavailableError, type Located, type VisionProvider } from "./types";
 import { identifyHandler } from "@/server/identify";
 
@@ -16,7 +16,7 @@ describe("parseLocated", () => {
         { item: "", box_2d: [1, 2, 3, 4], confidence: 0.9 },
       ],
     });
-    expect(parseLocated(text)).toEqual([{ item: "tomato", box: [100, 200, 300, 400], confidence: 0.9, kg: null }]);
+    expect(parseLocated(text)).toEqual([{ item: "tomato", box: [100, 200, 300, 400], confidence: 0.9, kg: null, inBin: false, spoiled: false }]);
     expect(parseLocated("nope")).toEqual([]);
   });
 
@@ -37,6 +37,15 @@ describe("parseLocated", () => {
   });
 });
 
+describe("parseBin", () => {
+  it("reads the bin's box, and says null when there is none", () => {
+    expect(parseBin('{"items":[],"bin_box_2d":[300,400,900,1010]}')).toEqual([300, 400, 900, 1000]);
+    expect(parseBin('{"items":[],"bin_box_2d":[]}')).toBeNull();
+    expect(parseBin('{"items":[],"bin_box_2d":[9,9,1,1]}')).toBeNull();
+    expect(parseBin("nope")).toBeNull();
+  });
+});
+
 describe("GeminiVision.locate", () => {
   it("uses the same model fallback as detect", async () => {
     const tried: string[] = [];
@@ -49,15 +58,58 @@ describe("GeminiVision.locate", () => {
         },
       },
     }));
-    expect(await v.locate("img", ["Lemons"])).toHaveLength(1);
+    expect((await v.locate("img", ["Lemons"])).items).toHaveLength(1);
     expect(tried).toEqual(["gone", "good"]);
+  });
+});
+
+describe("GeminiVision.locate under load", () => {
+  it("doesn't wait for a stuck model: the next one starts beside it and the first answer wins", async () => {
+    const v = new GeminiVision(
+      "k",
+      ["stuck", "quick"],
+      async () => ({
+        models: {
+          generateContent: ({ model }: { model: string }) =>
+            new Promise((ok) => setTimeout(() => ok({ text: '{"items":[],"bin_box_2d":[0,0,500,500]}' }), model === "stuck" ? 3000 : 5)),
+        },
+      }),
+      4000,
+      20,
+    );
+    const t = Date.now();
+    expect((await v.locate("img", [])).bin).toEqual([0, 0, 500, 500]);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
+  it("says unavailable only when every model failed", async () => {
+    const v = new GeminiVision("k", ["a", "b"], async () => ({ models: { generateContent: async () => { throw new Error("busy"); } } }), 4000, 5);
+    await expect(v.locate("img", [])).rejects.toBeInstanceOf(VisionUnavailableError);
+  });
+});
+
+describe("over quota", () => {
+  it("reads how long to wait, and leaves other errors alone", () => {
+    expect(quotaWaitMs('{"code":429,"message":"Please retry in 21.9s."}')).toBe(21_900);
+    expect(quotaWaitMs('{"code":429,"quotaId":"GenerateRequestsPerDay-FreeTier"}')).toBe(600_000);
+    expect(quotaWaitMs("503 overloaded")).toBeNull();
+  });
+
+  it("stops asking a model that is over its limit, and says when it is back", async () => {
+    let calls = 0;
+    const v = new GeminiVision("k", ["limited-model"], async () => ({
+      models: { generateContent: async () => { calls++; throw new Error('{"code":429,"message":"Please retry in 20s."}'); } },
+    }));
+    await expect(v.locate("img", [])).rejects.toMatchObject({ retryAfterMs: 20_000 });
+    await expect(v.detect("img", [])).rejects.toBeInstanceOf(VisionUnavailableError);
+    expect(calls).toBe(1);
   });
 });
 
 const req = (body: unknown) =>
   new Request("http://x/api/identify", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 const IMG = "a".repeat(200);
-const provider = (fn: () => Promise<Located[]>): VisionProvider => ({ detect: async () => [], locate: fn });
+const provider = (fn: () => Promise<Located[]>): VisionProvider => ({ detect: async () => [], locate: async () => ({ items: await fn(), bin: [500, 250, 1000, 750] }) });
 
 describe("identifyHandler", () => {
   let db: Db;
@@ -77,12 +129,13 @@ describe("identifyHandler", () => {
       ]),
     });
     expect(res.status).toBe(200);
-    const { items } = await res.json();
+    const { items, bin } = await res.json();
+    expect(bin).toEqual({ x: 0.25, y: 0.5, w: 0.5, h: 0.5 });
     expect(items).toEqual([
-      { name: "Strawberries", inCatalog: true, x: 0.2, y: 0.1, w: 0.4, h: 0.2, confidence: 0.9, kg: null },
-      { name: "Pomegranate", inCatalog: false, x: 0, y: 0, w: 1, h: 1, confidence: 0.7, kg: 0.3 },
+      { name: "Strawberries", inCatalog: true, x: 0.2, y: 0.1, w: 0.4, h: 0.2, confidence: 0.9, kg: null, inBin: false, spoiled: false },
+      { name: "Pomegranate", inCatalog: false, x: 0, y: 0, w: 1, h: 1, confidence: 0.7, kg: 0.3, inBin: false, spoiled: false },
       // a different food that only shares a word with a catalog item keeps its own name
-      { name: "Coconut milk", inCatalog: false, x: 0, y: 0, w: 0.5, h: 0.5, confidence: 0.8, kg: null },
+      { name: "Coconut milk", inCatalog: false, x: 0, y: 0, w: 0.5, h: 0.5, confidence: 0.8, kg: null, inBin: false, spoiled: false },
     ]);
     expect((await db.select().from(wasteLogs)).length).toBe(before);
   });

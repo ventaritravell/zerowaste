@@ -9,17 +9,20 @@ export type Detection = {
 
 /** A food item and where it is: box is [ymin, xmin, ymax, xmax] on a 0–1000 grid. */
 /** kg: the AI's rough weight of what is in the box (pieces × one piece), or null when it gave none. */
-export type Located = { item: string; box: [number, number, number, number]; confidence: number; kg?: number | null };
+export type Located = { item: string; box: [number, number, number, number]; confidence: number; kg?: number | null; inBin?: boolean; spoiled?: boolean };
+/** One live frame: the food in it, and the waste bin's own box (same grid) when a bin is in view. */
+export type LocatedFrame = { items: Located[]; bin: [number, number, number, number] | null };
 
 export interface VisionProvider {
   /** Identify food waste in a JPEG (base64, no data: prefix). Throws VisionUnavailableError when the model can't be reached. */
   detect(jpegBase64: string, catalog: string[]): Promise<Detection[]>;
   /** Name and place each food in a frame, for the live on-screen tags. Nothing is logged. */
-  locate?(jpegBase64: string, catalog: string[]): Promise<Located[]>;
+  locate?(jpegBase64: string, catalog: string[]): Promise<LocatedFrame>;
 }
 
 export class VisionUnavailableError extends Error {
-  constructor(message: string) {
+  /** retryAfterMs: how long the service asked us to wait, when it is over its limit */
+  constructor(message: string, readonly retryAfterMs?: number) {
     super(message);
     this.name = "VisionUnavailableError";
   }

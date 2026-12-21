@@ -6,7 +6,7 @@ import { fmtAmount, fmtEur, fmtKg, parseAmount } from "@/domain/format";
 import { co2eOf } from "@/domain/metrics";
 import { pieceKg } from "@/vision/unitWeights";
 import { isScrap } from "@/vision/match";
-import { LiveOverlay } from "./LiveOverlay";
+import { LiveOverlay, type LoggedThrow } from "./LiveOverlay";
 import { RecBadge, RoboReadout, Viewfinder, type Readout } from "./CameraHud";
 
 type CatalogItem = { id: number; name: string; pricePerKg: number; unit?: string };
@@ -24,10 +24,6 @@ type Item = {
   thumb?: string;
   at: number;
 };
-
-const MOTION_THRESHOLD = 12; // mean abs luma diff (0–255) between 64×48 samples
-const STILL_MS = 2000;
-const COOLDOWN_MS = 5000;
 
 function grab(video: HTMLVideoElement | HTMLImageElement, width: number, quality: number) {
   const w0 = video instanceof HTMLVideoElement ? video.videoWidth : video.naturalWidth;
@@ -49,8 +45,8 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
   const [camError, setCamError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [auto, setAuto] = useState(false);
-  const [motion, setMotion] = useState(false);
+  // on from the start: food that goes in the bin is logged without pressing anything
+  const [auto, setAuto] = useState(true);
   const [items, setItems] = useState<Item[]>([]);
   const [total, setTotal] = useState(startTotal);
   const [totalKg, setTotalKg] = useState(startKg);
@@ -90,7 +86,10 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
       setCamError(null);
       if (videoRef.current) {
         videoRef.current.srcObject = s;
-        videoRef.current.onloadedmetadata = () => setReady(true);
+        videoRef.current.onloadedmetadata = () => {
+          setReady(true);
+          setRecSince((t) => t ?? Date.now());
+        };
       }
     } catch (e) {
       const name = (e as DOMException)?.name;
@@ -118,16 +117,19 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
   }, [startCamera]);
 
   const send = useCallback(
-    async (image: string, thumb: string) => {
-      if (busyRef.current) return;
-      busyRef.current = true;
-      setBusy(true);
+    async (image: string, thumb: string, seen?: LoggedThrow["seen"]) => {
+      // a throw the live view saw is never dropped; only photos wait for the one before
+      if (!seen) {
+        if (busyRef.current) return;
+        busyRef.current = true;
+        setBusy(true);
+      }
       setNotice(null);
       try {
         const res = await fetch("/api/detect", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ image, thumbnail: thumb }),
+          body: JSON.stringify({ image, thumbnail: thumb, seen }),
         });
         if (res.status === 503) {
           setVisionDown(true);
@@ -161,8 +163,10 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
       } catch {
         setNotice({ tone: "warn", text: "Couldn't log that throw. Check the connection and try again." });
       } finally {
-        busyRef.current = false;
-        setBusy(false);
+        if (!seen) {
+          busyRef.current = false;
+          setBusy(false);
+        }
       }
     },
     [catalog, oldestBox],
@@ -174,42 +178,8 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
     void send(grab(v, 768, 0.82), grab(v, 320, 0.6));
   }, [send]);
 
-  // motion-triggered capture: wait for movement, then 2s of stillness, then shoot
-  useEffect(() => {
-    if (!auto || !ready) return;
-    const c = document.createElement("canvas");
-    c.width = 64;
-    c.height = 48;
-    const ctx = c.getContext("2d", { willReadFrequently: true })!;
-    let prev: Uint8ClampedArray | null = null;
-    let sawMotion = false;
-    let lastMotion = 0;
-    let lastShot = 0;
-    const t = setInterval(() => {
-      const v = videoRef.current;
-      if (!v || !v.videoWidth) return;
-      ctx.drawImage(v, 0, 0, 64, 48);
-      const px = ctx.getImageData(0, 0, 64, 48).data;
-      if (prev) {
-        let diff = 0;
-        for (let i = 0; i < px.length; i += 4) diff += Math.abs(px[i + 1] - prev[i + 1]);
-        const mean = diff / (px.length / 4);
-        const now = Date.now();
-        if (mean > MOTION_THRESHOLD) {
-          sawMotion = true;
-          lastMotion = now;
-          setMotion(true);
-        } else if (sawMotion && now - lastMotion >= STILL_MS && now - lastShot >= COOLDOWN_MS && !busyRef.current) {
-          sawMotion = false;
-          lastShot = now;
-          setMotion(false);
-          capture();
-        }
-      }
-      prev = new Uint8ClampedArray(px);
-    }, 400);
-    return () => clearInterval(t);
-  }, [auto, ready, capture]);
+  // food the live view followed into the bin
+  const onThrow = useCallback((t: LoggedThrow) => void send(t.photo, t.photo, t.seen), [send]);
 
   function onPhoto(file: File) {
     const url = URL.createObjectURL(file);
@@ -239,7 +209,7 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
       <section aria-label="Bin camera" className="relative h-[calc(100dvh-3.5rem-5.5rem)] w-full overflow-hidden bg-black lg:h-dvh">
         <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
         <Viewfinder recording={auto} />
-        <LiveOverlay videoRef={videoRef} ready={ready} />
+        <LiveOverlay videoRef={videoRef} ready={ready} onThrow={auto ? onThrow : undefined} />
         {!ready && (camError || asking) && (
           <div className="absolute inset-0 z-10 grid place-items-center bg-black/60 p-8 text-center">
             <div className="max-w-sm text-white/85">
@@ -262,10 +232,8 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
         <div className="absolute top-8 left-8 flex flex-col items-start gap-2 sm:top-10 sm:left-10">
           <div className="flex items-center gap-2">
             <RecBadge recording={auto && ready} since={recSince} />
-            {auto && (
-              <span className={`rounded-md px-2.5 py-1 font-robot text-xs tracking-widest uppercase backdrop-blur-sm ${motion ? "bg-[#ff2d2d] text-white" : "bg-black/45 text-white/80"}`}>
-                {motion ? "Movement" : "Watching"}
-              </span>
+            {auto && ready && (
+              <span className="rounded-md bg-black/45 px-2.5 py-1 font-robot text-xs tracking-widest text-white/80 uppercase backdrop-blur-sm">Watching</span>
             )}
           </div>
           {readouts.map((r) => (
@@ -319,10 +287,10 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
             }`}
           >
             <span aria-hidden className={`size-3.5 rounded-full ${auto ? "animate-pulse bg-tomato" : "bg-white"}`} />
-            {auto ? "Auto-log on · tap to stop" : "Start auto-log"}
+            {auto ? "Auto-log on · tap to pause" : "Start auto-log"}
           </button>
           <p className="text-xs text-white/70">
-            {auto ? "Each throw is logged by itself once the food is still over the bin." : "Starts watching the bin and logs every throw by itself."}
+            {auto ? "Show the food, then drop it in the bin. It's logged by itself and shows in Today." : "Paused: throws aren't being logged."}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button

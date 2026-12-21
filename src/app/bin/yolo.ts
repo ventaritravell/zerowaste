@@ -17,13 +17,11 @@ export const COCO = [
   "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear", "hair drier", "toothbrush",
 ];
 
-/** Never the food being thrown away; everything else gets a box and Gemini decides what it is. */
-const NOT_FOOD = new Set([
-  "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light", "fire hydrant",
-  "stop sign", "parking meter", "bench", "cat", "dog", "horse", "tie", "chair", "couch", "bed", "dining table", "toilet",
-  "tv", "laptop", "mouse", "remote", "keyboard", "cell phone", "microwave", "oven", "toaster", "sink", "refrigerator",
-  "book", "clock", "hair drier", "toothbrush",
-].map((n) => COCO.indexOf(n)));
+/**
+ * Only these get a box. YOLO's other classes called the bin a "suitcase" or a "sink", and "person" hid the
+ * food in the person's own hand, so the best *food* score counts whatever else the spot looks like.
+ */
+const FOOD = ["banana", "apple", "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake"].map((n) => COCO.indexOf(n));
 
 export type Letterbox = { scale: number; padX: number; padY: number; w: number; h: number };
 /** A box in the source frame's pixels. label is YOLO's own guess: never shown, Gemini names things. */
@@ -47,20 +45,19 @@ export function toChw(rgba: Uint8ClampedArray, pixels: number): Float32Array {
   return out;
 }
 
-export function decodeYolo(data: Float32Array, lb: Letterbox, scoreThreshold = 0.2, candidates = 8400): YoloBox[] {
-  const classes = data.length / candidates - 4;
+export function decodeYolo(data: Float32Array, lb: Letterbox, scoreThreshold = 0.25, candidates = 8400): YoloBox[] {
   const out: YoloBox[] = [];
   for (let i = 0; i < candidates; i++) {
     let best = -1;
     let score = scoreThreshold;
-    for (let c = 0; c < classes; c++) {
+    for (const c of FOOD) {
       const s = data[(4 + c) * candidates + i];
       if (s > score) {
         score = s;
         best = c;
       }
     }
-    if (best < 0 || NOT_FOOD.has(best)) continue;
+    if (best < 0) continue;
     const w = data[2 * candidates + i] / lb.scale;
     const h = data[3 * candidates + i] / lb.scale;
     const cx = (data[i] - lb.padX) / lb.scale;

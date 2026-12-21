@@ -27,7 +27,7 @@ There is no sign-in: every screen opens straight away.
 
 Two models, each doing what it's good at:
 
-- **On-device boxes (YOLO11n).** In the browser, a YOLO11n ONNX model runs in a web worker (WebGPU or WASM) and only finds *where* food is, many times a second. A tracker glides each box between frames. YOLO's own class names are never shown: they're often wrong for kitchen food.
+- **On-device boxes (YOLO11n).** In the browser, a YOLO11n ONNX model runs in a web worker (WebGPU or WASM) and spots the few foods it knows. Gemini names every food and finds the bin; a small on-device follower (`src/app/bin/follow.ts`) then keeps each box on the food about 30 times a second. When followed food vanishes at the bin, that is a throw and it's logged by itself (`src/app/bin/watch.ts`). YOLO's own class names are never shown: they're often wrong for kitchen food.
 - **Naming and weighing (Gemini Flash-Lite).** While something moves over the bin, up to two frames a second go to `gemini-3.1-flash-lite` (falling back to `gemini-3.5-flash-lite`) with the restaurant's ingredient catalog and a strict JSON schema. Each box gets a name, a piece count and one piece's weight, shown live in side cards (`≈ 120 g`, CO2e, on your stock list or not).
 - **Logging a throw.** Motion-triggered capture (movement over the bin, then 2 s of stillness, 5 s cooldown) sends one frame with the same schema. The reply is a **list**, one entry per item, so a mixed throw (banana peels + half a mango + spinach) logs as three rows, not one:
   `{ item, category, count, unit_weight_kg, estimated_weight_kg, hand_visible, spoiled, confidence }`.

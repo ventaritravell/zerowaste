@@ -2,13 +2,30 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { wasteLogs } from "@/db/schema";
 import { isScrap, matchIngredient } from "@/vision/match";
-import { CONFIDENCE_THRESHOLD, VisionUnavailableError, type VisionProvider } from "@/vision/types";
+import { CONFIDENCE_THRESHOLD, VisionUnavailableError, type Detection, type VisionProvider } from "@/vision/types";
+import { pieceKg } from "@/vision/unitWeights";
 import { currentRestaurant, restaurantIngredients } from "./restaurant";
 
 const Body = z.object({
   image: z.string().min(100).max(4_000_000),
   thumbnail: z.string().max(200_000).optional(),
+  /** what the live camera already named and followed into the bin: logged as is, without asking the AI again */
+  seen: z
+    .array(
+      z.object({
+        item: z.string().trim().min(1).max(80),
+        kg: z.number().positive().max(50).nullable(),
+        confidence: z.number().min(0).max(1),
+        spoiled: z.boolean().optional(),
+      }),
+    )
+    .min(1)
+    .max(8)
+    .optional(),
 });
+
+/** Nothing said how heavy it was: one typical piece, and a person checks it. */
+const FALLBACK_KG = 0.1;
 
 export type DetectedItem = {
   logId: number;
@@ -34,13 +51,22 @@ export async function detectHandler(req: Request, deps: { db: Db; provider: Visi
   if (!rest) return Response.json({ error: "no_restaurant" }, { status: 500 });
   const catalog = await restaurantIngredients(db, rest.id);
 
-  let detections;
+  let detections: Detection[];
+  const { seen } = parsed.data;
   try {
-    detections = await provider.detect(stripDataUrl(parsed.data.image), catalog.map((c) => c.name));
+    detections = seen
+      ? seen.map((s) => ({
+          item: s.item,
+          category: "",
+          estimated_weight_kg: s.kg ?? pieceKg(s.item) ?? FALLBACK_KG,
+          confidence: s.kg === null ? Math.min(s.confidence, CONFIDENCE_THRESHOLD - 0.05) : s.confidence,
+          spoiled: s.spoiled,
+        }))
+      : await provider.detect(stripDataUrl(parsed.data.image), catalog.map((c) => c.name));
   } catch (e) {
     if (e instanceof VisionUnavailableError) {
       console.warn("vision unavailable:", e.message);
-      return Response.json({ error: "vision_unavailable" }, { status: 503 });
+      return Response.json({ error: "vision_unavailable", retryAfterMs: e.retryAfterMs ?? null }, { status: 503 });
     }
     throw e;
   }
