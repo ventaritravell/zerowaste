@@ -325,28 +325,28 @@ function LiveCards({ items }: { items: LiveItem[] }) {
       {items.map((it) => (
         <div
           key={`${it.n}-${it.name}`}
-          className="print-in rounded-[14px] border border-white/12 bg-[#0b0c10d9] px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-white shadow-xl backdrop-blur-sm"
+          className="print-in rounded-[14px] scan-glass px-3.5 py-2.5 font-mono text-[12px] leading-relaxed"
         >
-          <p className="mb-0.5 flex items-center justify-between text-[11px] text-scan">
+          <p className="mb-0.5 flex items-center justify-between text-[11px] text-[#c3c9ff]">
             <span>zwk-vision · #{it.n}</span>
             <span className="rec-blink" aria-hidden>
               █
             </span>
           </p>
           <p className="truncate">
-            <span className="text-white/55">ITEM.... </span>
+            <span className="text-white/80">ITEM.... </span>
             {it.name}
           </p>
           <p>
-            <span className="text-white/55">WEIGHT.. </span>
+            <span className="text-white/80">WEIGHT.. </span>
             {it.kg ? `≈ ${fmtKg(it.kg)}` : "weighing…"}
           </p>
           {it.kg ? (
             <p>
-              <span className="text-white/55">CO2E.... </span>≈ {fmtKg(co2eOf(it.kg))}
+              <span className="text-white/80">CO2E.... </span>≈ {fmtKg(co2eOf(it.kg))}
             </p>
           ) : null}
-          <p className={it.inCatalog ? "text-[#7dffb0]" : "text-white/55"}>{it.inCatalog ? "✓ on your stock list" : "not on your stock list"}</p>
+          <p className={it.inCatalog ? "text-[#7dffb0]" : "text-white/80"}>{it.inCatalog ? "✓ on your stock list" : "not on your stock list"}</p>
         </div>
       ))}
     </div>
