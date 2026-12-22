@@ -4,6 +4,7 @@ import {
   VisionUnavailableError,
   type Detection,
   type Located,
+  type CloseUp,
   type LocatedFrame,
   type OrderReader,
   type OrderSource,
@@ -186,8 +187,9 @@ export class GeminiVision implements VisionProvider, OrderReader {
     return parseOrderLines(await this.ask([input], readOrdersPrompt(catalog, today), ORDER_SCHEMA, timeout));
   }
 
-  async locate(jpegBase64: string): Promise<LocatedFrame> {
-    const text = await this.race([jpegPart(jpegBase64)], locatePrompt(), LOCATE_SCHEMA);
+  async locate(jpegBase64: string, closeUp?: CloseUp): Promise<LocatedFrame> {
+    const parts = closeUp ? [jpegPart(jpegBase64), jpegPart(closeUp.jpeg)] : [jpegPart(jpegBase64)];
+    const text = await this.race(parts, locatePrompt(closeUp?.box), LOCATE_SCHEMA);
     return { items: parseLocated(text), bin: parseBin(text) };
   }
 
@@ -296,9 +298,15 @@ const LOCATE_SCHEMA = {
   required: ["items", "bin_box_2d"],
 };
 
-function locatePrompt() {
+function locatePrompt(close?: CloseUp["box"]) {
+  const k = (n: number) => Math.round(n * 1000);
   return [
     "This is a live frame from a camera over a kitchen's waste bin.",
+    ...(close
+      ? [
+          `The second picture is a sharp close-up of the first picture's area x ${k(close.x)}–${k(close.x + close.w)}, y ${k(close.y)}–${k(close.y + close.h)} (0–1000 scale). It is cut where the app last followed a food, so it can miss. When it shows a food, that food is in the first picture too: name it and judge spoiled from the close-up, which shows the skin, stem, fuzz, seeds, dark speckles and mould the first picture is too small for. When it shows only table, bin or background, ignore it. Every box_2d, in_bin and bin_box_2d is on the first picture. Blur, blocky squares and purple or green colour fringes are the camera, not the food: only mould, rot, black or brown patches on the food itself mean spoiled.`,
+        ]
+      : []),
     "Peel or whole? Look for flesh. A half, slice or piece that still has its flesh is the fruit itself, with a fraction as its count: a cut orange showing juicy segments is \"orange\", count 0.5, not \"orange peel\"; an unpeeled banana is \"banana\". Say \"<fruit> peel\" (or rind, core, pit, top) only when the flesh is gone and just the empty skin, core or stone is left: limp open banana skins are \"banana peel\", a hollow orange shell is \"orange peel\".",
     "Scraps get their own box too. One piece weighs: a banana peel ≈ 0.04, an orange peel ≈ 0.06, an apple core ≈ 0.02, an avocado pit ≈ 0.05.",
     "Find every distinct food (a pile of the same fruit is one item with one box) and name what it really is.",

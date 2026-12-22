@@ -4,7 +4,12 @@ import { isScrap, matchIngredient } from "@/vision/match";
 import { VisionUnavailableError, type VisionProvider } from "@/vision/types";
 import { currentRestaurant, restaurantIngredients } from "./restaurant";
 
-const Body = z.object({ image: z.string().min(100).max(1_500_000) });
+const Unit = z.number().min(0).max(1);
+const Body = z.object({
+  image: z.string().min(100).max(1_500_000),
+  /** a sharp close-up of the food being followed, cut from the camera's full-size picture */
+  closeUp: z.object({ image: z.string().min(100).max(800_000), box: z.object({ x: Unit, y: Unit, w: Unit, h: Unit }) }).optional(),
+});
 
 /** Box on a 0–1 grid of the frame that was sent. */
 export type IdentifiedItem = { name: string; inCatalog: boolean; x: number; y: number; w: number; h: number; confidence: number; kg: number | null; inBin: boolean; spoiled: boolean };
@@ -24,7 +29,11 @@ export async function identifyHandler(req: Request, deps: { db: Db; provider: Vi
   const catalog = await restaurantIngredients(db, rest.id);
 
   try {
-    const { items: found, bin } = await provider.locate(stripDataUrl(parsed.data.image));
+    const close = parsed.data.closeUp;
+    const { items: found, bin } = await provider.locate(
+      stripDataUrl(parsed.data.image),
+      close ? { jpeg: stripDataUrl(close.image), box: close.box } : undefined,
+    );
     const items: IdentifiedItem[] = found.map((f) => {
       // whole names only: "coconut milk" is not the shop's milk, "blood orange juice" is not Oranges
       const match = isScrap(f.item) ? null : matchIngredient(f.item, catalog, { strict: true });

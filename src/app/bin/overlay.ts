@@ -8,6 +8,26 @@ export function coverTransform(vw: number, vh: number, cw: number, ch: number, f
   return { scale, dx: (cw - vw * scale) / 2, dy: (ch - vh * scale) / 2 };
 }
 
+/**
+ * Where to cut a close-up of a food out of the camera's full-size frame: a square around its box with
+ * room to spare (a hand or the bin rim in view helps), never smaller than a fifth of the frame's height,
+ * inside the frame. In the camera's pixels. A moving food (v in frame per ms, as the Follower keeps it)
+ * runs ahead of its box: the square reaches LEAD_MS ahead and grows to hold both where it was and
+ * where it is going.
+ */
+const LEAD_MS = 150;
+export function closeUpRect(b: { x: number; y: number; w: number; h: number }, vw: number, vh: number, v = { vx: 0, vy: 0 }) {
+  const dx = v.vx * LEAD_MS * vw;
+  const dy = v.vy * LEAD_MS * vh;
+  const base = Math.max(b.w * vw, b.h * vh, 0.2 * vh) * 1.6;
+  const side = Math.round(Math.min(Math.min(vw, vh), base + Math.max(Math.abs(dx), Math.abs(dy))));
+  const cx = (b.x + b.w / 2) * vw + dx / 2;
+  const cy = (b.y + b.h / 2) * vh + dy / 2;
+  const x = Math.round(Math.min(vw - side, Math.max(0, cx - side / 2)));
+  const y = Math.round(Math.min(vh - side, Math.max(0, cy - side / 2)));
+  return { x, y, w: side, h: side };
+}
+
 export function toScreenBox(
   b: { originX: number; originY: number; width: number; height: number },
   t: CoverTransform,

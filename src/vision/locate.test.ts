@@ -100,6 +100,24 @@ describe("GeminiVision.locate under load", () => {
     expect(tried).toEqual(["fine-second"]);
   });
 
+  it("sends a close-up after the whole picture, and says which part of it the close-up shows", async () => {
+    let sent: { parts: { inlineData?: { data: string }; text?: string }[] }[] = [];
+    const v = new GeminiVision("k", ["m"], async () => ({
+      models: {
+        generateContent: async (r: { contents?: unknown }) => {
+          sent = r.contents as typeof sent;
+          return { text: '{"items":[]}' };
+        },
+      },
+    }));
+    await v.locate("WHOLE", { jpeg: "CLOSE", box: { x: 0.4, y: 0.25, w: 0.2, h: 0.5 } });
+    const parts = sent[0].parts;
+    expect(parts.filter((p) => p.inlineData).map((p) => p.inlineData!.data)).toEqual(["WHOLE", "CLOSE"]);
+    const text = parts.map((p) => p.text ?? "").join("\n");
+    expect(text).toMatch(/second picture is a sharp close-up/);
+    expect(text).toMatch(/x 400–600, y 250–750/);
+  });
+
   it("says unavailable only when every model failed", async () => {
     const v = new GeminiVision("k", ["a", "b"], async () => ({ models: { generateContent: async () => { throw new Error("busy"); } } }), 4000, 5);
     await expect(v.locate("img")).rejects.toBeInstanceOf(VisionUnavailableError);
@@ -156,6 +174,16 @@ describe("identifyHandler", () => {
       { name: "Coconut milk", inCatalog: false, x: 0, y: 0, w: 0.5, h: 0.5, confidence: 0.8, kg: null, inBin: false, spoiled: false },
     ]);
     expect((await db.select().from(wasteLogs)).length).toBe(before);
+  });
+
+  it("passes the close-up to the AI when the camera sends one", async () => {
+    let got: unknown = null;
+    const p: VisionProvider = { detect: async () => [], locate: async (_img, close) => ((got = close), { items: [], bin: null }) };
+    const res = await identifyHandler(req({ image: IMG, closeUp: { image: "data:image/jpeg;base64," + IMG, box: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 } } }), { db, provider: p });
+    expect(res.status).toBe(200);
+    expect(got).toEqual({ jpeg: IMG, box: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 } });
+    await identifyHandler(req({ image: IMG }), { db, provider: p });
+    expect(got).toBe(undefined);
   });
 
   it("returns 503 when the AI is unavailable and 400 without an image", async () => {

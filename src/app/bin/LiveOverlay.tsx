@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { fmtKg } from "@/domain/format";
 import { co2eOf } from "@/domain/metrics";
 import { FOLLOW_W, type Box } from "./follow";
-import { coverTransform, toScreenBox } from "./overlay";
+import { closeUpRect, coverTransform, toScreenBox } from "./overlay";
 import { BinWatch, LookBudget, type SeenFood, type Throw } from "./watch";
 import type { YoloBox } from "./yolo";
 
@@ -37,6 +37,33 @@ function snap(v: HTMLVideoElement) {
   c.height = Math.round(v.videoHeight * scale);
   c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
   return c;
+}
+
+const CLOSE_PX = 448;
+
+/**
+ * A sharp close-up of the food the view is following, cut from the camera's full-size picture (the
+ * whole frame goes to the AI at 768 px wide, where a kiwi is a 60 px blob). Prefers a food nobody has
+ * named yet, then one on the move, then the biggest. None unless the follower found it in the last few
+ * frames: a box left behind by a fast throw shows only the table.
+ */
+const CLOSE_FRESH_MS = 150;
+function closeUpOf(v: HTMLVideoElement, now: number, foods: { name: string | null; follower: { box: Box; lost: boolean; seen: number; vx: number; vy: number } }[]) {
+  const live = foods.filter((f) => !f.follower.lost && now - f.follower.seen < CLOSE_FRESH_MS);
+  const area = (f: (typeof live)[number]) => f.follower.box.w * f.follower.box.h;
+  const target =
+    live.find((f) => !f.name) ??
+    live.filter((f) => Math.hypot(f.follower.vx, f.follower.vy) > 0.00002).sort((a, b) => area(b) - area(a))[0] ??
+    live.sort((a, b) => area(b) - area(a))[0];
+  if (!target || !v.videoWidth) return undefined;
+  const r = closeUpRect(target.follower.box, v.videoWidth, v.videoHeight, target.follower);
+  const c = document.createElement("canvas");
+  c.width = c.height = Math.min(CLOSE_PX, r.w);
+  c.getContext("2d")!.drawImage(v, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+  return {
+    image: c.toDataURL("image/jpeg", 0.8),
+    box: { x: r.x / v.videoWidth, y: r.y / v.videoHeight, w: r.w / v.videoWidth, h: r.h / v.videoHeight },
+  };
 }
 
 /** The food cut out of its photo, with some room around it. */
@@ -134,6 +161,7 @@ export function LiveOverlay({
       lastAsk = now;
       budget.spend(now);
       const photo = snap(v);
+      const closeUp = closeUpOf(v, now, watch.foods);
       photos.set(now, photo);
       // keep the photos that name a food still on screen; let the oldest others go
       const inUse = new Set(watch.foods.map((f) => f.shotAt));
@@ -145,7 +173,7 @@ export function LiveOverlay({
         const res = await fetch("/api/identify", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ image: photo.toDataURL("image/jpeg", 0.75) }),
+          body: JSON.stringify({ image: photo.toDataURL("image/jpeg", 0.75), closeUp }),
         });
         const body = (await res.json().catch(() => ({}))) as { items?: SeenFood[]; bin?: Box | null; retryAfterMs?: number | null };
         if (stopped) return;
