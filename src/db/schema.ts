@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -180,3 +181,17 @@ export const telegramChats = pgTable("telegram_chats", {
   who: text("who"),
   linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("telegram_chats_supplier").on(t.restaurantSlug, t.supplierName)]);
+
+/**
+ * The few messages a phone and a PC swap to set up a live video link (phone camera → PC). Each pair
+ * shares a random code from the PC's QR. Rows are deleted after 10 minutes; the video itself goes
+ * straight from the phone to the PC and never passes through here.
+ */
+export const cameraSignals = pgTable("camera_signals", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull(),
+  /** "phone" or "pc": who wrote it */
+  sender: text("sender").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("camera_signals_code").on(t.code, t.id)]);

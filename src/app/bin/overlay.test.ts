@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { boxColor, coverTransform, fmtClock, foodLabel, toScreenBox } from "./overlay";
 
 describe("coverTransform", () => {
+  it("fits a phone's upright video whole, with bars at the sides, when asked to contain", () => {
+    const t = coverTransform(720, 1280, 1280, 720, "contain");
+    expect(t.scale).toBeCloseTo(0.5625);
+    expect(t.dx).toBeCloseTo((1280 - 720 * 0.5625) / 2);
+    expect(t.dy).toBeCloseTo(0);
+  });
   it("fills a 16:9 frame from a 4:3 camera by cropping top and bottom", () => {
     const t = coverTransform(640, 480, 1280, 720);
     expect(t.scale).toBe(2);

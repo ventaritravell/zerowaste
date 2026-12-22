@@ -33,6 +33,7 @@ const CHECK_MS = 200; // how often a box is checked for having slid onto the flo
 const SAME = 9; // colour change below this = the spot looks as it did before the food came
 const MOVED = 0.03; // food in a hand moves at least this much; food lying in the bin doesn't
 const ONE_THROW_MS = 4500; // the same kind of food gone into the bin again this soon is the same throw
+const LANDED = 18; // a spot in the bin changed this much since the last look: something new landed there
 
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 const dist = (a: Box, b: Box) => Math.hypot(centre(a).x - centre(b).x, centre(a).y - centre(b).y);
@@ -73,7 +74,6 @@ export class BinWatch {
   private noBin = 0;
   private nextId = 1;
   private rejected: { box: Box; until: number }[] = [];
-  private lastThrow = -Infinity;
   /** when each kind of food last went into the bin, so one throw is never logged twice */
   private wentIn = new Map<string, number>();
   /** the scene with no food held, from the last photo the AI found none in */
@@ -176,17 +176,30 @@ export class BinWatch {
     for (const p of this.pending) if (shotAt > p.at) p.confirmed = true;
 
     const now = new Set(lying.map((s) => family(s.name)));
-    if (this.known && moved && !this.pending.length && shotAt - this.lastThrow > 6000) {
-      // too quick to be named in the hand, but there is a food in the bin that wasn't there before
+    const [before, beforeShot] = [this.binFrame, this.binShot];
+    const frame = this.history.frames[i];
+    const newest = shotAt > beforeShot; // an older look answering late says nothing new about the bin
+    if (newest) [this.binFrame, this.binShot] = [frame, shotAt];
+    if (this.known && moved && newest && !this.pending.length) {
+      // Thrown in one go, never named in the hand: in a shift nobody stops to show the food. It lies on
+      // top of the bin now, still and sharp. New if this kind of food wasn't in the bin, or if the spot
+      // where it lies looks different from the last look (a second banana on the first).
       for (const s of lying) {
-        if (this.known.has(family(s.name)) || this.foods.some((f) => f.name && family(f.name) === family(s.name))) continue;
-        this.known.add(family(s.name));
+        const fam = family(s.name);
+        if (this.foods.some((f) => f.name && family(f.name) === fam)) continue; // still being followed
+        const landed = !!before && before.data.length === frame.data.length && changeIn(frame, before, s) >= LANDED;
+        if (this.known.has(fam) && !landed) continue;
+        if ((this.wentIn.get(fam) ?? -Infinity) > beforeShot) continue; // a followed throw already explains it
+        this.known.add(fam);
         this.quick.push({ name: s.name, kg: s.kg, confidence: s.confidence, spoiled: s.spoiled, shotAt, box: s });
       }
     }
     this.known = new Set([...(this.known ?? []), ...now]);
   }
   private quick: Throw[] = [];
+  /** the frame and time of the last look, to see what is new in the bin since */
+  private binFrame: Frame | null = null;
+  private binShot = -Infinity;
 
   /** Throws that are now certain (or have waited long enough). Each is returned once. */
   thrown(now: number): Throw[] {
@@ -199,7 +212,12 @@ export class BinWatch {
       this.wentIn.set(fam, Math.max(last ?? -Infinity, at));
       if (last === undefined || Math.abs(at - last) >= ONE_THROW_MS) out.push(t);
     };
-    for (const t of this.quick.splice(0)) once(t, t.shotAt);
+    // seen landing in the bin: each one is its own throw, even right after the same food
+    for (const t of this.quick.splice(0)) {
+      const fam = family(t.name);
+      this.wentIn.set(fam, Math.max(this.wentIn.get(fam) ?? -Infinity, t.shotAt));
+      out.push(t);
+    }
     this.pending = this.pending.filter((p) => {
       if (!p.confirmed && now - p.at < CONFIRM_MS) return true;
       const { name, kg, confidence, spoiled, shotAt, shotBox } = p.food;
@@ -207,7 +225,6 @@ export class BinWatch {
       (this.known ??= new Set()).add(family(name!));
       return false;
     });
-    if (out.length) this.lastThrow = now;
     return out;
   }
 

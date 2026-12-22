@@ -2,9 +2,9 @@
 
 export type CoverTransform = { scale: number; dx: number; dy: number };
 
-/** How a video of vw×vh is scaled and offset when shown with `object-fit: cover` in a cw×ch box. */
-export function coverTransform(vw: number, vh: number, cw: number, ch: number): CoverTransform {
-  const scale = Math.max(cw / vw, ch / vh);
+/** How a video of vw×vh is scaled and offset when shown with `object-fit: cover` (or contain) in a cw×ch box. */
+export function coverTransform(vw: number, vh: number, cw: number, ch: number, fit: "cover" | "contain" = "cover"): CoverTransform {
+  const scale = fit === "cover" ? Math.max(cw / vw, ch / vh) : Math.min(cw / vw, ch / vh);
   return { scale, dx: (cw - vw * scale) / 2, dy: (ch - vh * scale) / 2 };
 }
 

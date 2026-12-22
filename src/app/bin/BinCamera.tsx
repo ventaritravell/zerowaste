@@ -8,6 +8,10 @@ import { pieceKg } from "@/vision/unitWeights";
 import { isScrap } from "@/vision/match";
 import { LiveOverlay, type LoggedThrow } from "./LiveOverlay";
 import { RecBadge, RoboReadout, Viewfinder, type Readout } from "./CameraHud";
+import { pcCode, phoneUrl, receivePhone, type LinkState } from "./phoneLink";
+
+type Source = "this" | "phone";
+const SOURCE_KEY = "zwk-camera-source";
 
 type CatalogItem = { id: number; name: string; pricePerKg: number; unit?: string };
 const unitOf = (catalog: CatalogItem[], id: number | null | "") => catalog.find((c) => c.id === id)?.unit ?? "kg";
@@ -58,6 +62,11 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
 
   const streamRef = useRef<MediaStream | null>(null);
   const [asking, setAsking] = useState(false);
+  // which camera feeds the page: this device's, or a phone's sent over Wi-Fi
+  const [source, setSource] = useState<Source | null>(null);
+  const [link, setLink] = useState<LinkState | null>(null);
+  const [qr, setQr] = useState<{ url: string; svg: string } | null>(null);
+  const linkRef = useRef<ReturnType<typeof receivePhone> | null>(null);
 
   // Asks the browser for the camera. Runs once on load, and again from the "Turn on camera" button:
   // a click counts as a user gesture, so browsers that skipped or quietly blocked the first ask show it again.
@@ -108,13 +117,59 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => void startCamera(), 0);
+    const t = setTimeout(() => setSource(localStorage.getItem(SOURCE_KEY) === "phone" ? "phone" : "this"), 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  const pickSource = (s: Source) => {
+    localStorage.setItem(SOURCE_KEY, s);
+    setReady(false);
+    setSource(s);
+  };
+
+  useEffect(() => {
+    if (source === "this") {
+      const t = setTimeout(() => void startCamera(), 0);
+      return () => {
+        clearTimeout(t);
+        streamRef.current?.getTracks().forEach((tr) => tr.stop());
+        streamRef.current = null;
+      };
+    }
+    if (source !== "phone") return;
+    // the phone's camera: show a QR to pair, then play whatever the phone sends
+    const code = pcCode();
+    const url = phoneUrl(code);
+    let gone = false;
+    void import("qrcode").then((QR) =>
+      QR.toString(url, { type: "svg", margin: 1, color: { dark: "#0b0d12", light: "#ffffff" } }).then((svg) => !gone && setQr({ url, svg })),
+    );
+    const l = receivePhone(code, {
+      state: (s) => {
+        setLink(s);
+        if (s === "lost") setReady(false);
+      },
+      stream: (s) => {
+        const v = videoRef.current;
+        if (!v) return;
+        v.srcObject = s;
+        v.onloadedmetadata = () => {
+          setCamError(null);
+          setReady(true);
+          setRecSince((t) => t ?? Date.now());
+        };
+      },
+    });
+    linkRef.current = l;
+    const v = videoRef.current;
     return () => {
-      clearTimeout(t);
-      streamRef.current?.getTracks().forEach((tr) => tr.stop());
-      streamRef.current = null;
+      gone = true;
+      l.close();
+      linkRef.current = null;
+      setLink(null);
+      if (v) v.srcObject = null;
     };
-  }, [startCamera]);
+  }, [source, startCamera]);
 
   const send = useCallback(
     async (image: string, thumb: string, seen?: LoggedThrow["seen"]) => {
@@ -156,6 +211,8 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
           ] as Readout["lines"],
         }));
         setReadouts(fresh);
+        // tell whoever is throwing, on the phone, that it was caught
+        linkRef.current?.send({ type: "logged", items: found.map((f) => ({ label: f.label, kg: f.kg, spoiled: f.spoiled })) });
         setTimeout(() => setReadouts((r) => (r === fresh ? [] : r)), READOUT_MS);
         setItems((prev) => [...found.map((f) => ({ ...f, source: "camera" as const, thumb, at: now })), ...prev]);
         setTotal((t) => t + found.reduce((s, f) => s + f.cost, 0));
@@ -207,10 +264,33 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
     <div>
       {/* the camera is the page: full width, full height under the top bar */}
       <section aria-label="Bin camera" className="relative h-[calc(100dvh-3.5rem-5.5rem)] w-full overflow-hidden bg-black lg:h-dvh">
-        <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
+        <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full ${source === "phone" ? "object-contain" : "object-cover"}`} />
         <Viewfinder recording={auto} />
-        <LiveOverlay videoRef={videoRef} ready={ready} onThrow={auto ? onThrow : undefined} />
-        {!ready && (camError || asking) && (
+        <LiveOverlay videoRef={videoRef} ready={ready} onThrow={auto ? onThrow : undefined} fit={source === "phone" ? "contain" : "cover"} />
+        {source === "phone" && !ready && (
+          <div className="absolute inset-0 z-10 grid place-items-center bg-ink/90 p-6">
+            <div className="flex max-w-2xl flex-col items-center gap-6 text-white sm:flex-row sm:items-center">
+              <div className="size-52 shrink-0 rounded-[1.5rem] bg-white p-3 shadow-xl">
+                {qr ? <div aria-label="QR code to open the phone camera" role="img" className="size-full [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: qr.svg }} /> : null}
+              </div>
+              <div className="text-center sm:text-left">
+                <p className="font-display text-3xl font-extrabold">Use your phone as the camera</p>
+                <ol className="mt-3 space-y-1.5 text-sm text-white/80">
+                  <li>1. Connect the phone to the same Wi-Fi as this computer.</li>
+                  <li>2. Scan this code with the phone&apos;s camera and open the link.</li>
+                  <li>3. Allow the camera, then point the phone down at the bin.</li>
+                </ol>
+                <p role="status" className="mt-4 font-robot text-sm tracking-wide text-scan">
+                  {link === "connecting" ? "Phone found, connecting…" : link === "lost" ? "The phone dropped out. It reconnects by itself." : "Waiting for the phone…"}
+                </p>
+                <button onClick={() => pickSource("this")} className="mt-4 rounded-full bg-white/10 px-4 py-2 text-sm hover:bg-white/20">
+                  Use this computer&apos;s camera instead
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {source === "this" && !ready && (camError || asking) && (
           <div className="absolute inset-0 z-10 grid place-items-center bg-black/60 p-8 text-center">
             <div className="max-w-sm text-white/85">
               <p className="font-display text-2xl font-extrabold">{asking ? "Waiting for camera permission" : "Camera is off"}</p>
@@ -233,7 +313,9 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
           <div className="flex items-center gap-2">
             <RecBadge recording={auto && ready} since={recSince} />
             {auto && ready && (
-              <span className="rounded-md bg-black/45 px-2.5 py-1 font-robot text-xs tracking-widest text-white/80 uppercase backdrop-blur-sm">Watching</span>
+              <span className="rounded-md bg-black/45 px-2.5 py-1 font-robot text-xs tracking-widest text-white/80 uppercase backdrop-blur-sm">
+                {source === "phone" ? "Watching · phone" : "Watching"}
+              </span>
             )}
           </div>
           {readouts.map((r) => (
@@ -290,7 +372,7 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
             {auto ? "Auto-log on · tap to pause" : "Start auto-log"}
           </button>
           <p className="text-xs text-white/70">
-            {auto ? "Show the food, then drop it in the bin. It's logged by itself and shows in Today." : "Paused: throws aren't being logged."}
+            {auto ? "Throw food in the bin as you work. Each throw is logged by itself and shows in Today." : "Paused: throws aren't being logged."}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
@@ -299,6 +381,12 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
               className="rounded-full bg-black/55 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur hover:bg-black/75 disabled:opacity-50"
             >
               Log one throw now
+            </button>
+            <button
+              onClick={() => pickSource(source === "phone" ? "this" : "phone")}
+              className="rounded-full bg-black/55 px-5 py-2.5 text-sm text-white backdrop-blur hover:bg-black/75"
+            >
+              {source === "phone" ? "Use this computer's camera" : "Use phone as camera"}
             </button>
             <label className="cursor-pointer rounded-full bg-black/55 px-5 py-2.5 text-sm text-white backdrop-blur hover:bg-black/75">
               Upload photo
@@ -403,7 +491,7 @@ function FirstTimeTip() {
         </button>
       </div>
       <ol className="mt-2 grid gap-2 text-sm sm:grid-cols-3">
-        {["Tap Start auto-log once", "Hold each food over the bin, in your hand, then drop it", "Scroll down to check the name and weight"].map((t, i) => (
+        {["Tap Start auto-log once", "Throw food in the bin as you work: no need to stop", "Scroll down to check the name and weight"].map((t, i) => (
           <li key={t} className="flex gap-2 rounded-2xl bg-row p-2.5">
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink text-xs font-bold text-scan">{i + 1}</span>
             {t}

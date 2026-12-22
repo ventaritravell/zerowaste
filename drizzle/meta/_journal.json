@@ -57,6 +57,13 @@
       "when": 1797671803369,
       "tag": "0007_telegram",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797936589110,
+      "tag": "0008_camera_signals",
+      "breakpoints": true
     }
   ]
 }

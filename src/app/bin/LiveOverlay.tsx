@@ -10,8 +10,9 @@ import type { YoloBox } from "./yolo";
 
 const FOLLOW_MS = 33; // how often every box is found again
 const YOLO_GAP_MS = 120; // YOLO only spots new food; following is done by the Follower
-const NEW_LOOK_MS = 1200; // something moved and has gone quiet: what is in the bin now?
+const NEW_LOOK_MS = 1200; // something moves and nothing is named yet
 const NEW_FOOD_MS = 500; // a new food nobody has named yet: ask almost at once
+const STILL_MS = 300; // the movement stopped this long ago: the throw is over, look into the bin
 const RELOOK_MS = 4500; // named food still moving: check the name again now and then
 const THROW_LOOK_MS = 500; // food vanished at the bin: look at once
 const SLOW_LOOK_MS = 2200;
@@ -58,12 +59,19 @@ export function LiveOverlay({
   videoRef,
   ready,
   onThrow,
+  fit = "cover",
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   ready: boolean;
   onThrow?: (t: LoggedThrow) => void;
+  /** how the video is shown: "contain" for a phone's picture, shown whole */
+  fit?: "cover" | "contain";
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fitRef = useRef(fit);
+  useEffect(() => {
+    fitRef.current = fit;
+  }, [fit]);
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [live, setLive] = useState<LiveItem[]>([]);
   const onThrowRef = useRef(onThrow);
@@ -203,9 +211,11 @@ export function LiveOverlay({
           });
       }
 
-      // one look at a time, but a slow answer doesn't hold up the next food
-      if (asking === 0 || (asking === 1 && now - lastAsk > SLOW_LOOK_MS)) {
-        const settled = lastMove > lastAsk && !moving; // one look once it goes quiet: what is in the bin now?
+      // A throw in one go is caught by this look: once the movement stops, see what now lies in the bin.
+      // It may go while a look from mid-throw is still waiting; that one saw a blur anyway.
+      const settled = lastMove > lastAsk && now - lastMove > STILL_MS;
+      // one look at a time, but a slow answer doesn't hold up the next food or the look after a throw
+      if (asking === 0 || (asking === 1 && (settled || now - lastAsk > SLOW_LOOK_MS))) {
         const unnamed = watch.foods.some((f) => !f.name);
         // is the movement a food we already know, or something new next to it?
         const known = watch.foods.some((f) => f.name && !f.follower.lost && Math.hypot(f.follower.vx, f.follower.vy) > 0.00002);
@@ -213,11 +223,11 @@ export function LiveOverlay({
           ? budget.allow(now, THROW_LOOK_MS, true)
           : !answered
             ? budget.allow(now, 1000)
-            : unnamed
-              ? budget.allow(now, NEW_FOOD_MS, false, true)
-              : moving
-                ? budget.allow(now, known ? RELOOK_MS : NEW_LOOK_MS)
-              : settled && budget.allow(now, NEW_LOOK_MS);
+            : settled
+              ? budget.allow(now, STILL_MS, false, true)
+              : unnamed
+                ? budget.allow(now, NEW_FOOD_MS, false, true)
+                : moving && budget.allow(now, known ? RELOOK_MS : NEW_LOOK_MS);
         if (go) void ask(v, now);
       }
 
@@ -229,7 +239,7 @@ export function LiveOverlay({
       const ctx = c.getContext("2d")!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cw, ch);
-      const view = coverTransform(v.videoWidth, v.videoHeight, cw, ch);
+      const view = coverTransform(v.videoWidth, v.videoHeight, cw, ch, fitRef.current);
       const onScreen = (b: Box) =>
         toScreenBox({ originX: b.x * v.videoWidth, originY: b.y * v.videoHeight, width: b.w * v.videoWidth, height: b.h * v.videoHeight }, view);
 

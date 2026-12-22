@@ -125,6 +125,36 @@ describe("BinWatch", () => {
     expect(w.thrown(1500)).toEqual([]);
   });
 
+  it("catches throws one right after another, without anyone showing the food", () => {
+    const w = new BinWatch();
+    run(w, 0, 100, () => null);
+    w.answer([seen(0.6, 0.8, { name: "Bread", inBin: true })], BIN, 60, false);
+    run(w, 133, 900, () => null);
+    w.answer([seen(0.6, 0.8, { name: "Bread", inBin: true }), seen(0.5, 0.8, { name: "Potato", inBin: true })], BIN, 800, true);
+    expect(w.thrown(900).map((t) => t.name)).toEqual(["Potato"]);
+    // under a second later, an apple lands too
+    run(w, 933, 1600, () => null);
+    w.answer([seen(0.6, 0.8, { name: "Bread", inBin: true }), seen(0.5, 0.8, { name: "Potato", inBin: true }), seen(0.4, 0.8, { name: "Apple", inBin: true })], BIN, 1500, true);
+    expect(w.thrown(1600).map((t) => t.name)).toEqual(["Apple"]);
+  });
+
+  it("logs a second banana that lands in the bin, but not one that just lies there", () => {
+    const w = new BinWatch();
+    const first = () => ({ cx: 0.7, cy: 0.8 });
+    run(w, 0, 100, first);
+    w.answer([seen(0.7, 0.8, { inBin: true })], BIN, 60, false); // a banana already lies in the bin
+    run(w, 133, 900, first);
+    w.answer([seen(0.7, 0.8, { inBin: true })], BIN, 800, true); // someone walked past: nothing new
+    expect(w.thrown(900)).toEqual([]);
+    const second = () => ({ cx: 0.45, cy: 0.8 }); // another banana lands on a new spot
+    run(w, 933, 1600, second);
+    w.answer([seen(0.45, 0.8, { inBin: true })], BIN, 1500, true);
+    expect(w.thrown(1600).map((t) => t.name)).toEqual(["Bananas"]);
+    run(w, 1633, 2300, second);
+    w.answer([seen(0.45, 0.8, { inBin: true })], BIN, 2200, true); // the same banana, still lying there
+    expect(w.thrown(2300)).toEqual([]);
+  });
+
   it("logs one throw when the same food ended up followed twice", () => {
     const w = new BinWatch();
     run(w, 0, 500, throwIt);
