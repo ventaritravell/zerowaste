@@ -195,6 +195,27 @@ describe("BinWatch", () => {
     expect(out[0].name).toBe("Cucumber");
   });
 
+  it("logs a thrown orange once when the look into the bin calls it a mandarin", () => {
+    const w = new BinWatch();
+    run(w, 0, 500, throwIt);
+    w.answer([seen(0.2, 0.3, { name: "Oranges" })], BIN, 400, true);
+    run(w, 533, 3000, throwIt);
+    expect(w.thrown(6000).map((t) => t.name)).toEqual(["Oranges"]);
+    run(w, 6033, 6500, () => ({ cx: 0.6, cy: 0.8 }));
+    w.answer([seen(0.6, 0.8, { name: "Mandarin", inBin: true })], BIN, 6400, true);
+    expect(w.thrown(6500)).toEqual([]);
+  });
+
+  it("logs it once when the bin look names it before the follower sees it gone (cherimoya, then avocado)", () => {
+    const w = new BinWatch();
+    run(w, 0, 500, throwIt);
+    w.answer([seen(0.2, 0.3, { name: "Avocado" })], BIN, 400, true);
+    run(w, 533, 2033, throwIt);
+    w.answer([seen(0.6, 0.8, { name: "Cherimoya", inBin: true })], BIN, 2033, true);
+    run(w, 2066, 3000, throwIt);
+    expect(w.thrown(6000).map((t) => t.name)).toEqual(["Cherimoya"]);
+  });
+
   it("still logs two of the same food thrown a while apart", () => {
     const w = new BinWatch();
     run(w, 0, 500, throwIt);

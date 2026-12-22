@@ -10,7 +10,7 @@ import {
   type ReadOrderLine,
   type VisionProvider,
 } from "./types";
-import { fruitGuide } from "./fruits";
+import { fruitAges, fruitGuide } from "./fruits";
 import { calibrateUnitKg } from "./unitWeights";
 import type { GenerateContentConfig, GenerateContentParameters, Part } from "@google/genai";
 
@@ -93,8 +93,9 @@ const NAME_ANY_FOOD = [
   "Name any food in the world by what it really is: fruit, vegetables, herbs, nuts, bread and pastries, dairy, eggs, meat, fish, rice, pasta, cooked dishes and leftovers.",
   "Use its most specific everyday English name (grapefruit, not citrus; courgette, not vegetable; croissant, not bread; oat milk, not milk), judged only by what you see: colour, skin, shape, size next to the hand, and the flesh when cut.",
   "Name the food alone: \"milk\", not \"milk carton\"; whether it has gone off goes in spoiled, not in the name.",
-  "How spoiled food looks, so spoiled is right: a banana skin mostly brown or black, soft and leaking; white, grey-green or blue fuzzy mould on fruit, bread or cheese; wrinkled, shrivelled or sunken skin; dark soft bruises or sunken wet spots; split fruit with fermenting, leaking juice; berries that are mushy, leaking or furry; slimy, yellowed or dark wilted leaves; potatoes that are green or sprouting; milk or yogurt past its date or swollen. A few freckles on a ripe banana, a small bruise, and clean peels, cores and pits are not spoiled.",
+  "How spoiled food looks, so spoiled is right: a banana skin mostly black, soft and leaking; white, grey-green or blue fuzzy mould on fruit, bread or cheese; wrinkled, shrivelled or sunken skin; dark soft bruises or sunken wet spots; split fruit with fermenting, leaking juice; berries that are mushy, leaking or furry; slimy, yellowed or dark wilted leaves; potatoes that are green or sprouting; milk or yogurt past its date or swollen. A few freckles on a ripe banana, a small bruise, and clean peels, cores and pits are not spoiled.",
   fruitGuide(),
+  fruitAges(),
   "Vegetables too: a cucumber is long and thin, at least as long as the hand, green and sometimes dark and warty (long means cucumber, never avocado); a courgette is like it but smooth with a stalk end; a potato is matt beige-brown with eyes (a kiwi is fuzzy and smaller); a sweet potato is long with reddish skin.",
 ];
 

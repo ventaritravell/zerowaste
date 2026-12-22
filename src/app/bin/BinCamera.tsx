@@ -263,7 +263,7 @@ export function BinCamera({ catalog, startTotal, startKg = 0, oldestBox = {} }: 
   return (
     <div>
       {/* the camera is the page: full width, full height under the top bar */}
-      <section aria-label="Bin camera" className="relative h-[calc(100dvh-3.5rem-5.5rem)] w-full overflow-hidden bg-black lg:h-dvh">
+      <section data-camera-screen aria-label="Bin camera" className="relative h-[calc(100dvh-3.5rem)] w-full overflow-hidden bg-black">
         <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full ${source === "phone" ? "object-contain" : "object-cover"}`} />
         <Viewfinder recording={auto} />
         <LiveOverlay videoRef={videoRef} ready={ready} onThrow={auto ? onThrow : undefined} fit={source === "phone" ? "contain" : "cover"} />

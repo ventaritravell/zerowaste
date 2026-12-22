@@ -33,6 +33,7 @@ const CHECK_MS = 200; // how often a box is checked for having slid onto the flo
 const SAME = 9; // colour change below this = the spot looks as it did before the food came
 const MOVED = 0.03; // food in a hand moves at least this much; food lying in the bin doesn't
 const ONE_THROW_MS = 4500; // the same kind of food gone into the bin again this soon is the same throw
+const SAME_THROW_MS = 10_000; // a throw followed in the hand and one seen in the bin this close are one food
 const LANDED = 18; // a spot in the bin changed this much since the last look: something new landed there
 
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
@@ -191,12 +192,25 @@ export class BinWatch {
         if (this.known.has(fam) && !landed) continue;
         if ((this.wentIn.get(fam) ?? -Infinity) > beforeShot) continue; // a followed throw already explains it
         this.known.add(fam);
+        if (this.explained("follow", shotAt)) continue; // the food just followed in, renamed
         this.quick.push({ name: s.name, kg: s.kg, confidence: s.confidence, spoiled: s.spoiled, shotAt, box: s });
       }
     }
     this.known = new Set([...(this.known ?? []), ...now]);
   }
   private quick: Throw[] = [];
+  /**
+   * Throws logged lately, and how: followed in the hand, or seen lying in the bin. One food can be both,
+   * often under two names (an orange, then "mandarin" once it lies in the bin), so each kind of
+   * sighting can account for one of the other kind.
+   */
+  private recent: { at: number; by: "follow" | "bin"; used: boolean }[] = [];
+  private explained(by: "follow" | "bin", at: number): boolean {
+    this.recent = this.recent.filter((r) => Math.abs(at - r.at) < 3 * SAME_THROW_MS);
+    const r = this.recent.find((x) => x.by === by && !x.used && Math.abs(at - x.at) < SAME_THROW_MS);
+    if (r) r.used = true;
+    return !!r;
+  }
   /** the frame and time of the last look, to see what is new in the bin since */
   private binFrame: Frame | null = null;
   private binShot = -Infinity;
@@ -217,12 +231,16 @@ export class BinWatch {
       const fam = family(t.name);
       this.wentIn.set(fam, Math.max(this.wentIn.get(fam) ?? -Infinity, t.shotAt));
       out.push(t);
+      this.recent.push({ at: t.shotAt, by: "bin", used: false });
     }
     this.pending = this.pending.filter((p) => {
       if (!p.confirmed && now - p.at < CONFIRM_MS) return true;
       const { name, kg, confidence, spoiled, shotAt, shotBox } = p.food;
-      once({ name: name!, kg, confidence, spoiled, shotAt, box: shotBox }, p.at);
       (this.known ??= new Set()).add(family(name!));
+      if (this.explained("bin", p.at)) return false; // already logged from the look into the bin
+      const n = out.length;
+      once({ name: name!, kg, confidence, spoiled, shotAt, box: shotBox }, p.at);
+      if (out.length > n) this.recent.push({ at: p.at, by: "follow", used: false });
       return false;
     });
     return out;

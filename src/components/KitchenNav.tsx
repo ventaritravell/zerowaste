@@ -3,6 +3,7 @@ import { HelpButton } from "./HelpButton";
 import { TelegramGlyph } from "./TelegramGlyph";
 import { NavIcon } from "./NavIcons";
 import { Welcome } from "./Welcome";
+import { HideOverCamera } from "./HideOverCamera";
 
 const LINKS = [
   { href: "/", label: "Today", icon: "today", hint: "What needs you" },
@@ -64,7 +65,8 @@ export function KitchenNav({
         </HelpButton>
       </header>
 
-      {/* the menu bar along the bottom, on every screen size */}
+      {/* the menu bar along the bottom, on every screen size; out of the way while the bin camera fills the screen */}
+      <HideOverCamera>
       <nav
         aria-label="Sections"
         className="fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-[82rem] justify-between rounded-full bg-ink p-1.5 shadow-xl lg:inset-x-8"
@@ -81,6 +83,7 @@ export function KitchenNav({
           </Link>
         ))}
       </nav>
+      </HideOverCamera>
     </>
   );
 }
