@@ -150,6 +150,21 @@ describe("BinWatch", () => {
     expect(w.thrown(9000)).toEqual([]);
   });
 
+  it("logs one throw when a later look renames the food (avocado, then cucumber)", () => {
+    const w = new BinWatch();
+    run(w, 0, 500, throwIt);
+    w.answer([seen(0.2, 0.3, { name: "Avocado", confidence: 0.95 })], BIN, 400, true);
+    run(w, 533, 1300, throwIt);
+    // mid-throw the next look calls it a cucumber, its box a bit ahead of where the follower is
+    w.answer([seen(0.52, 0.36, { name: "Cucumber", inCatalog: false })], BIN, 1300, true);
+    run(w, 1333, 1700, throwIt);
+    w.answer([seen(0.48, 0.44, { name: "Cucumber", inCatalog: false })], BIN, 1700, true);
+    run(w, 1733, 3000, throwIt);
+    const out = w.thrown(6000);
+    expect(out).toHaveLength(1);
+    expect(out[0].name).toBe("Cucumber");
+  });
+
   it("still logs two of the same food thrown a while apart", () => {
     const w = new BinWatch();
     run(w, 0, 500, throwIt);
@@ -230,6 +245,22 @@ describe("LookBudget", () => {
     }
     expect(n).toBe(9);
     expect(b.allow(59_990, 600, true)).toBe(true);
+  });
+  it("names a new food at once, even after a busy minute", () => {
+    const b = new LookBudget(12, 3);
+    for (const t of [0, 3000, 6000, 9000, 12_000, 15_000]) b.spend(t);
+    expect(b.allow(15_600, 1200)).toBe(false); // a relook waits, spread out
+    expect(b.allow(15_600, 500, false, true)).toBe(true); // something new and unnamed doesn't
+    expect(b.allow(15_300, 500, false, true)).toBe(false); // but not twice at once
+  });
+  it("still keeps the per-minute limit for new food", () => {
+    const b = new LookBudget(12, 3);
+    let n = 0;
+    for (let t = 0; t < 60_000; t += 100) if (b.allow(t, 500, false, true)) {
+      b.spend(t);
+      n++;
+    }
+    expect(n).toBe(9);
   });
   it("waits as long as the AI service asks", () => {
     const b = new LookBudget();

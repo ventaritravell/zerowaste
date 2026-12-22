@@ -1,3 +1,5 @@
+import { FRUITS, fruitPattern } from "../vision/fruits";
+
 /** A food emoji for a product or dish: by name first, then by category, so a new item never shows blank. */
 const BY_NAME: Array<[RegExp, string]> = [
   [/banana|pl[aá]tano/i, "🍌"],
@@ -5,11 +7,12 @@ const BY_NAME: Array<[RegExp, string]> = [
   [/blueberr|ar[aá]ndano|berr/i, "🫐"],
   [/mango/i, "🥭"],
   [/pineapple|\bpi[nñ]a\b/i, "🍍"],
-  [/orange|naranj/i, "🍊"],
+  [/grapefruit|pomelo|mandarin|tangerine|clementine|satsuma|orange|naranj/i, "🍊"],
   [/lemon|lime|lim[oó]n/i, "🍋"],
   [/apple|manzana/i, "🍎"],
   [/pear|pera/i, "🍐"],
-  [/peach|melocot/i, "🍑"],
+  [/plantain/i, "🍌"],
+  [/peach|melocot|nectarine|apricot|plum/i, "🍑"],
   [/cherr|cereza/i, "🍒"],
   [/grape|uva/i, "🍇"],
   [/kiwi/i, "🥝"],
@@ -65,7 +68,9 @@ const BY_CATEGORY: Record<string, string> = {
 
 export function foodIcon(name: string, category?: string | null): string {
   for (const [re, icon] of BY_NAME) if (re.test(name)) return icon;
-  return (category && BY_CATEGORY[category.toLowerCase()]) || "🍽️";
+  if (category && BY_CATEGORY[category.toLowerCase()]) return BY_CATEGORY[category.toLowerCase()];
+  // a fruit the AI named that the shop doesn't stock still looks like fruit
+  return FRUITS.some((f) => fruitPattern(f).test(name)) ? "🍎" : "🍽️";
 }
 
 const PICTURE: Record<string, string> = {

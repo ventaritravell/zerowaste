@@ -10,6 +10,7 @@ import {
   type ReadOrderLine,
   type VisionProvider,
 } from "./types";
+import { fruitGuide } from "./fruits";
 import { calibrateUnitKg } from "./unitWeights";
 import type { GenerateContentConfig, GenerateContentParameters, Part } from "@google/genai";
 
@@ -87,7 +88,9 @@ export function detectPrompt(catalog: string[]) {
   return [
     "You are the waste-logging camera of a smoothie bar. The photo shows food or drink that is being thrown into the bin, usually held in someone's hand.",
     `The shop's ingredient catalog is: ${catalog.join(", ")}.`,
-    "List each distinct food item being discarded. Use a catalog name only when the item really is that ingredient; otherwise give its own short plain name (never a catalog item that merely looks similar).",
+    "List each distinct food item being discarded.",
+    "Name each food by what it looks like first (colour, skin, shape, size next to the hand, the flesh when cut); only then check the catalog. The catalog is just what this shop stocks: food that is not in it still gets thrown away and keeps its own name. Never give a catalog name to a food that only looks a bit like it.",
+    fruitGuide(),
     "Weigh it with the hand as a ruler: an adult palm is about 8.5 cm wide and a hand is about 18 cm from wrist to fingertip. Compare the food's size to the hand before you estimate.",
     "count: how many pieces (fractions allowed: half a mango = 0.5, a handful of 12 strawberries = 12). unit_weight_kg: what ONE such piece weighs at the size you see (a banana ≈ 0.12, a strawberry ≈ 0.015, a blueberry ≈ 0.002, a mango ≈ 0.3, a pineapple ≈ 1.2, an orange ≈ 0.2, an apple ≈ 0.18, an avocado ≈ 0.2, a handful of spinach ≈ 0.03). Scale it up or down if the piece is bigger or smaller than usual next to the hand.",
     "Milk, plant milk, yogurt or juice: count whole containers only, never how full they look. A carton going in the bin counts as a full carton. count = number of cartons, tubs or bottles; unit_weight_kg = one full container (a milk carton 1 L, a yogurt tub 0.5 kg, a juice bottle 1 L).",
@@ -275,9 +278,11 @@ function locatePrompt(catalog: string[]) {
     `The shop's ingredient catalog is: ${catalog.join(", ")}.`,
     "Peel or whole? Look for flesh. A half, slice or piece that still has its flesh is the fruit itself, with a fraction as its count: a cut orange showing juicy segments is \"orange\", count 0.5, not \"orange peel\"; an unpeeled banana is \"banana\". Say \"<fruit> peel\" (or rind, core, pit, top) only when the flesh is gone and just the empty skin, core or stone is left: limp open banana skins are \"banana peel\", a hollow orange shell is \"orange peel\".",
     "Scraps get their own box too. One piece weighs: a banana peel ≈ 0.04, an orange peel ≈ 0.06, an apple core ≈ 0.02, an avocado pit ≈ 0.05.",
-    "Find every distinct food (a pile of the same fruit is one item with one box) and name what it really is. Look closely at colour, skin and shape: a lemon is not an orange, a tomato is not an apple, a lime is not a kiwi.",
-    "Use a catalog name only when the food really is that ingredient; otherwise give its own short plain name (a banana is \"banana\", never a catalog item that merely looks similar).",
-    "count: how many pieces are in the box (fractions allowed: half a mango = 0.5). unit_weight_kg: what ONE piece weighs at the size you see, using a hand as a ruler when one is in the shot (a banana ≈ 0.12, a strawberry ≈ 0.015, a mango ≈ 0.3, an orange ≈ 0.2, an apple ≈ 0.18, a lemon ≈ 0.1, an avocado ≈ 0.2, a handful of spinach ≈ 0.03, a milk carton = 1).",
+    "Find every distinct food (a pile of the same fruit is one item with one box) and name what it really is.",
+    "Name each food by what it looks like first (colour, skin, shape, size next to the hand, the flesh when cut); only then check the catalog. The catalog is just what this shop stocks: food that is not in it still gets thrown away and keeps its own name. Never give a catalog name to a food that only looks a bit like it.",
+    fruitGuide(),
+    "Vegetables too: a cucumber is long and thin, at least as long as the hand, green and sometimes dark and warty (long means cucumber, never avocado), a potato is matt beige-brown with eyes (a kiwi is fuzzy and smaller), bread is bread.",
+        "count: how many pieces are in the box (fractions allowed: half a mango = 0.5). unit_weight_kg: what ONE piece weighs at the size you see, using a hand as a ruler when one is in the shot (a banana ≈ 0.12, a strawberry ≈ 0.015, a mango ≈ 0.3, an orange ≈ 0.2, an apple ≈ 0.18, a lemon ≈ 0.1, an avocado ≈ 0.2, a handful of spinach ≈ 0.03, a milk carton = 1).",
     "box_2d is [ymin, xmin, ymax, xmax] scaled 0–1000. confidence is 0–1.",
     "The box hugs the food only: not the hand holding it, not the arm, not the bin.",
     "in_bin: true when the food already lies inside the bin; false while a hand holds it or it is outside. spoiled: true when it has gone off (mould, brown or black patches, slimy).",

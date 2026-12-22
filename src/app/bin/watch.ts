@@ -126,12 +126,15 @@ export class BinWatch {
     const lying = seen.filter((x) => x.inBin);
 
     const free = new Set(this.foods);
+    // one food in the photo and one named food followed: the same food, even when this look names it
+    // differently (an avocado on the first look, a cucumber on the next) and its box is a little ahead
+    const lone = held.length === 1 && this.foods.filter((f) => f.name).length === 1;
     for (const s of held) {
       let best: Tracked | null = null;
       let bestD = Infinity;
       for (const f of free) {
         const d = dist(this.whereAt(f, shotAt), s);
-        const same = f.name !== null && family(f.name) === family(s.name);
+        const same = f.name !== null && (lone || family(f.name) === family(s.name));
         if (d < bestD && d < Math.max(s.w, s.h, 0.08) * (same ? 1.8 : 0.8)) [best, bestD] = [f, d];
       }
       if (best) {
@@ -309,13 +312,16 @@ export class LookBudget {
   waitMs(now: number) {
     return Math.max(0, this.blockedUntil - now);
   }
-  /** gap: how long since the last look this reason wants. Looks spread out as the minute fills up. */
-  allow(now: number, gap: number, urgent = false): boolean {
+  /**
+   * gap: how long since the last look this reason wants. Looks spread out as the minute fills up,
+   * except for fresh ones: a new food nobody has named yet is what the person is waiting to see.
+   */
+  allow(now: number, gap: number, urgent = false, fresh = false): boolean {
     this.used = this.used.filter((t) => now - t < 60_000);
     if (now < this.blockedUntil) return false;
     const n = this.used.length;
     if (n >= this.perMinute - (urgent ? 0 : this.reserve)) return false;
-    const slow = urgent ? 1 : n > 5 ? 2.5 : 1;
+    const slow = urgent || fresh ? 1 : n > 5 ? 2.5 : 1;
     return now - (this.used.at(-1) ?? -Infinity) >= gap * slow;
   }
   spend(now: number) {

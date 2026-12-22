@@ -7,7 +7,13 @@ describe("per-item piece weights", () => {
     expect(pieceKg("Bananas")).toBeCloseTo(0.12);
     expect(pieceKg("baby spinach")).toBeCloseTo(0.03);
     expect(pieceKg("avocado pit")).toBeCloseTo(0.05);
-    expect(pieceKg("dragon fruit")).toBeNull();
+    expect(pieceKg("grapefruit")).toBeCloseTo(0.35); // not a grape
+    expect(pieceKg("grapefruit peel")).toBeCloseTo(0.1);
+    expect(pieceKg("pineapple")).toBeCloseTo(1.2); // not an apple
+    expect(pieceKg("watermelon")).toBeCloseTo(3);
+    expect(pieceKg("papaya")).toBeCloseTo(0.5);
+    expect(pieceKg("dragon fruit")).toBeCloseTo(0.35);
+    expect(pieceKg("mystery stew")).toBeNull();
   });
 
   it("keeps the model's piece weight inside a sane range for known items", () => {

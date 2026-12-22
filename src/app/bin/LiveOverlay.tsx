@@ -10,7 +10,8 @@ import type { YoloBox } from "./yolo";
 
 const FOLLOW_MS = 33; // how often every box is found again
 const YOLO_GAP_MS = 120; // YOLO only spots new food; following is done by the Follower
-const NEW_LOOK_MS = 1200; // something moves and nothing is named yet
+const NEW_LOOK_MS = 1200; // something moved and has gone quiet: what is in the bin now?
+const NEW_FOOD_MS = 500; // a new food nobody has named yet: ask almost at once
 const RELOOK_MS = 4500; // named food still moving: check the name again now and then
 const THROW_LOOK_MS = 500; // food vanished at the bin: look at once
 const SLOW_LOOK_MS = 2200;
@@ -212,8 +213,10 @@ export function LiveOverlay({
           ? budget.allow(now, THROW_LOOK_MS, true)
           : !answered
             ? budget.allow(now, 1000)
-            : moving || unnamed
-              ? budget.allow(now, known && !unnamed ? RELOOK_MS : NEW_LOOK_MS)
+            : unnamed
+              ? budget.allow(now, NEW_FOOD_MS, false, true)
+              : moving
+                ? budget.allow(now, known ? RELOOK_MS : NEW_LOOK_MS)
               : settled && budget.allow(now, NEW_LOOK_MS);
         if (go) void ask(v, now);
       }

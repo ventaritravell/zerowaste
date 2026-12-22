@@ -21,6 +21,16 @@ describe("food icons", () => {
     for (const [name, slug] of Object.entries(want)) expect(foodPicture(name), name).toBe(`/food/${slug}.png`);
   });
 
+  it("knows fruits the shop doesn't stock", () => {
+    expect(foodIcon("Grapefruit")).toBe("🍊"); // not grapes
+    expect(foodIcon("Pink grapefruit peel")).toBe("🍊");
+    expect(foodIcon("Clementine")).toBe("🍊");
+    expect(foodIcon("Apricot")).toBe("🍑");
+    expect(foodIcon("Dragon fruit")).toBe("🍎");
+    expect(foodIcon("Passion fruit")).toBe("🍎");
+    expect(foodIcon("Grapes")).toBe("🍇");
+  });
+
   it("knows Spanish names and falls back by category", () => {
     expect(foodIcon("Piña")).toBe("🍍");
     expect(foodIcon("Aguacate")).toBe("🥑");

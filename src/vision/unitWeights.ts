@@ -4,15 +4,21 @@
  * (avocados, cartons) get over-guessed and leafy ones (spinach) look bigger than they weigh.
  * Scraps come first so "avocado pit" never reads as a whole avocado.
  */
+import { FRUITS, fruitPattern } from "./fruits";
+
 const PIECES: Array<[RegExp, number]> = [
   [/banana (peel|skin)/, 0.04],
   [/orange (peel|rind)/, 0.06],
   [/(lemon|lime) (peel|rind)/, 0.03],
+  [/(grapefruit|pomelo) (peel|rind)/, 0.1],
+  [/melon (rind|skin)/, 0.3],
   [/apple core/, 0.02],
   [/avocado (pit|stone|skin)/, 0.05],
   [/mango (pit|stone|skin)/, 0.07],
   [/pineapple (top|rind|core)/, 0.5],
   [/coffee grounds/, 0.02],
+  // every fruit in the guide, before the older single words below
+  ...FRUITS.map((f): [RegExp, number] => [fruitPattern(f), f.kg]),
   [/banana/, 0.12],
   [/strawberr/, 0.015],
   [/blueberr/, 0.002],
