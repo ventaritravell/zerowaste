@@ -125,6 +125,44 @@ describe("BinWatch", () => {
     expect(w.thrown(1500)).toEqual([]);
   });
 
+  it("logs one throw when the same food ended up followed twice", () => {
+    const w = new BinWatch();
+    run(w, 0, 500, throwIt);
+    // the AI boxes the one banana twice, half a box apart, under two names
+    w.answer([seen(0.2, 0.3), seen(0.2 + 12 / W, 0.3, { name: "Banana peel" })], BIN, 400, true);
+    expect(w.foods).toHaveLength(2);
+    run(w, 533, 3000, throwIt);
+    expect(w.thrown(6000)).toHaveLength(1);
+  });
+
+  it("logs a food once when it is thrown, seen again on its way down, and gone again", () => {
+    const w = new BinWatch();
+    run(w, 0, 500, throwIt);
+    w.answer([seen(0.2, 0.3)], BIN, 400, true);
+    run(w, 533, 3000, throwIt);
+    expect(w.thrown(5000)).toHaveLength(1);
+    // a later look still finds a banana by the bin's mouth, then it is gone for good
+    const bounce = (t: number) => (t < 6500 ? { cx: 0.62, cy: 0.42 } : null);
+    run(w, 5033, 5400, bounce);
+    w.answer([seen(0.62, 0.42, { name: "Bananas" })], BIN, 5300, true);
+    run(w, 5433, 7000, (t) => (t < 5800 ? { cx: 0.62, cy: 0.42 + (t - 5400) / 4000 } : null));
+    w.answer([], BIN, 6900, true);
+    expect(w.thrown(9000)).toEqual([]);
+  });
+
+  it("still logs two of the same food thrown a while apart", () => {
+    const w = new BinWatch();
+    run(w, 0, 500, throwIt);
+    w.answer([seen(0.2, 0.3)], BIN, 400, true);
+    run(w, 533, 3000, throwIt);
+    expect(w.thrown(5000)).toHaveLength(1);
+    const again = (t: number) => throwIt(t - 9000);
+    run(w, 9000, 9500, again);
+    w.answer([seen(0.2, 0.3)], BIN, 9400, true);
+    run(w, 9533, 12000, again);
+    expect(w.thrown(15000)).toHaveLength(1);
+  });
+
   it("lets go of a box that slid onto the floor, and still counts the throw", () => {
     const w = new BinWatch();
     run(w, 0, 500, throwIt);

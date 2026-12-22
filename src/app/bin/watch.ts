@@ -32,6 +32,7 @@ const REJECT_MS = 3000; // don't re-box a spot the AI just said isn't food
 const CHECK_MS = 200; // how often a box is checked for having slid onto the floor
 const SAME = 9; // colour change below this = the spot looks as it did before the food came
 const MOVED = 0.03; // food in a hand moves at least this much; food lying in the bin doesn't
+const ONE_THROW_MS = 4500; // the same kind of food gone into the bin again this soon is the same throw
 
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 const dist = (a: Box, b: Box) => Math.hypot(centre(a).x - centre(b).x, centre(a).y - centre(b).y);
@@ -73,6 +74,8 @@ export class BinWatch {
   private nextId = 1;
   private rejected: { box: Box; until: number }[] = [];
   private lastThrow = -Infinity;
+  /** when each kind of food last went into the bin, so one throw is never logged twice */
+  private wentIn = new Map<string, number>();
   /** the scene with no food held, from the last photo the AI found none in */
   private empty: Frame | null = null;
 
@@ -184,11 +187,20 @@ export class BinWatch {
 
   /** Throws that are now certain (or have waited long enough). Each is returned once. */
   thrown(now: number): Throw[] {
-    const out = this.quick.splice(0);
+    const out: Throw[] = [];
+    // The same food can be followed twice (the AI boxed it twice, or a box lost it and a new one picked it
+    // up), or seen again for a moment as it falls. Each kind of food counts once per throw.
+    const once = (t: Throw, at: number) => {
+      const fam = family(t.name);
+      const last = this.wentIn.get(fam);
+      this.wentIn.set(fam, Math.max(last ?? -Infinity, at));
+      if (last === undefined || Math.abs(at - last) >= ONE_THROW_MS) out.push(t);
+    };
+    for (const t of this.quick.splice(0)) once(t, t.shotAt);
     this.pending = this.pending.filter((p) => {
       if (!p.confirmed && now - p.at < CONFIRM_MS) return true;
       const { name, kg, confidence, spoiled, shotAt, shotBox } = p.food;
-      out.push({ name: name!, kg, confidence, spoiled, shotAt, box: shotBox });
+      once({ name: name!, kg, confidence, spoiled, shotAt, box: shotBox }, p.at);
       (this.known ??= new Set()).add(family(name!));
       return false;
     });
