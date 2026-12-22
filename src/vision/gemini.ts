@@ -84,13 +84,24 @@ const RESPONSE_SCHEMA = {
   required: ["items"],
 };
 
-export function detectPrompt(catalog: string[]) {
+/**
+ * How the camera names food. It never sees the shop's stock list: it names whatever food it sees, the
+ * way a cook would, and the server checks afterwards whether that is something the shop stocks.
+ * Shown the list, a fast model forced anything else onto the nearest product (a grapefruit, "avocado").
+ */
+const NAME_ANY_FOOD = [
+  "Name any food in the world by what it really is: fruit, vegetables, herbs, nuts, bread and pastries, dairy, eggs, meat, fish, rice, pasta, cooked dishes and leftovers.",
+  "Use its most specific everyday English name (grapefruit, not citrus; courgette, not vegetable; croissant, not bread; oat milk, not milk), judged only by what you see: colour, skin, shape, size next to the hand, and the flesh when cut.",
+  "Name the food alone: \"milk\", not \"milk carton\"; whether it has gone off goes in spoiled, not in the name.",
+  fruitGuide(),
+  "Vegetables too: a cucumber is long and thin, at least as long as the hand, green and sometimes dark and warty (long means cucumber, never avocado); a courgette is like it but smooth with a stalk end; a potato is matt beige-brown with eyes (a kiwi is fuzzy and smaller); a sweet potato is long with reddish skin.",
+];
+
+export function detectPrompt() {
   return [
-    "You are the waste-logging camera of a smoothie bar. The photo shows food or drink that is being thrown into the bin, usually held in someone's hand.",
-    `The shop's ingredient catalog is: ${catalog.join(", ")}.`,
+    "You are the waste-logging camera of a kitchen. The photo shows food or drink that is being thrown into the bin, usually held in someone's hand.",
     "List each distinct food item being discarded.",
-    "Name each food by what it looks like first (colour, skin, shape, size next to the hand, the flesh when cut); only then check the catalog. The catalog is just what this shop stocks: food that is not in it still gets thrown away and keeps its own name. Never give a catalog name to a food that only looks a bit like it.",
-    fruitGuide(),
+    ...NAME_ANY_FOOD,
     "Weigh it with the hand as a ruler: an adult palm is about 8.5 cm wide and a hand is about 18 cm from wrist to fingertip. Compare the food's size to the hand before you estimate.",
     "count: how many pieces (fractions allowed: half a mango = 0.5, a handful of 12 strawberries = 12). unit_weight_kg: what ONE such piece weighs at the size you see (a banana ≈ 0.12, a strawberry ≈ 0.015, a blueberry ≈ 0.002, a mango ≈ 0.3, a pineapple ≈ 1.2, an orange ≈ 0.2, an apple ≈ 0.18, an avocado ≈ 0.2, a handful of spinach ≈ 0.03). Scale it up or down if the piece is bigger or smaller than usual next to the hand.",
     "Milk, plant milk, yogurt or juice: count whole containers only, never how full they look. A carton going in the bin counts as a full carton. count = number of cartons, tubs or bottles; unit_weight_kg = one full container (a milk carton 1 L, a yogurt tub 0.5 kg, a juice bottle 1 L).",
@@ -154,8 +165,8 @@ export class GeminiVision implements VisionProvider, OrderReader {
     private hedgeMs = 1200,
   ) {}
 
-  async detect(jpegBase64: string, catalog: string[]): Promise<Detection[]> {
-    return parseDetections(await this.ask([jpegPart(jpegBase64)], detectPrompt(catalog), RESPONSE_SCHEMA));
+  async detect(jpegBase64: string): Promise<Detection[]> {
+    return parseDetections(await this.ask([jpegPart(jpegBase64)], detectPrompt(), RESPONSE_SCHEMA));
   }
 
   async readOrders(source: OrderSource, catalog: string[], today: Date): Promise<ReadOrderLine[]> {
@@ -167,8 +178,8 @@ export class GeminiVision implements VisionProvider, OrderReader {
     return parseOrderLines(await this.ask([input], readOrdersPrompt(catalog, today), ORDER_SCHEMA, timeout));
   }
 
-  async locate(jpegBase64: string, catalog: string[]): Promise<LocatedFrame> {
-    const text = await this.race([jpegPart(jpegBase64)], locatePrompt(catalog), LOCATE_SCHEMA);
+  async locate(jpegBase64: string): Promise<LocatedFrame> {
+    const text = await this.race([jpegPart(jpegBase64)], locatePrompt(), LOCATE_SCHEMA);
     return { items: parseLocated(text), bin: parseBin(text) };
   }
 
@@ -272,17 +283,14 @@ const LOCATE_SCHEMA = {
   required: ["items", "bin_box_2d"],
 };
 
-function locatePrompt(catalog: string[]) {
+function locatePrompt() {
   return [
-    "This is a live frame from a camera over the bin of a smoothie bar (fruit, greens, milks, yogurt).",
-    `The shop's ingredient catalog is: ${catalog.join(", ")}.`,
+    "This is a live frame from a camera over a kitchen's waste bin.",
     "Peel or whole? Look for flesh. A half, slice or piece that still has its flesh is the fruit itself, with a fraction as its count: a cut orange showing juicy segments is \"orange\", count 0.5, not \"orange peel\"; an unpeeled banana is \"banana\". Say \"<fruit> peel\" (or rind, core, pit, top) only when the flesh is gone and just the empty skin, core or stone is left: limp open banana skins are \"banana peel\", a hollow orange shell is \"orange peel\".",
     "Scraps get their own box too. One piece weighs: a banana peel ≈ 0.04, an orange peel ≈ 0.06, an apple core ≈ 0.02, an avocado pit ≈ 0.05.",
     "Find every distinct food (a pile of the same fruit is one item with one box) and name what it really is.",
-    "Name each food by what it looks like first (colour, skin, shape, size next to the hand, the flesh when cut); only then check the catalog. The catalog is just what this shop stocks: food that is not in it still gets thrown away and keeps its own name. Never give a catalog name to a food that only looks a bit like it.",
-    fruitGuide(),
-    "Vegetables too: a cucumber is long and thin, at least as long as the hand, green and sometimes dark and warty (long means cucumber, never avocado), a potato is matt beige-brown with eyes (a kiwi is fuzzy and smaller), bread is bread.",
-        "count: how many pieces are in the box (fractions allowed: half a mango = 0.5). unit_weight_kg: what ONE piece weighs at the size you see, using a hand as a ruler when one is in the shot (a banana ≈ 0.12, a strawberry ≈ 0.015, a mango ≈ 0.3, an orange ≈ 0.2, an apple ≈ 0.18, a lemon ≈ 0.1, an avocado ≈ 0.2, a handful of spinach ≈ 0.03, a milk carton = 1).",
+    ...NAME_ANY_FOOD,
+    "count: how many pieces are in the box (fractions allowed: half a mango = 0.5). unit_weight_kg: what ONE piece weighs at the size you see, using a hand as a ruler when one is in the shot (a banana ≈ 0.12, a strawberry ≈ 0.015, a mango ≈ 0.3, an orange ≈ 0.2, an apple ≈ 0.18, a lemon ≈ 0.1, an avocado ≈ 0.2, a handful of spinach ≈ 0.03, a milk carton = 1).",
     "box_2d is [ymin, xmin, ymax, xmax] scaled 0–1000. confidence is 0–1.",
     "The box hugs the food only: not the hand holding it, not the arm, not the bin.",
     "in_bin: true when the food already lies inside the bin; false while a hand holds it or it is outside. spoiled: true when it has gone off (mould, brown or black patches, slimy).",

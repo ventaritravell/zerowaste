@@ -24,7 +24,7 @@ export async function identifyHandler(req: Request, deps: { db: Db; provider: Vi
   const catalog = await restaurantIngredients(db, rest.id);
 
   try {
-    const { items: found, bin } = await provider.locate(stripDataUrl(parsed.data.image), catalog.map((c) => c.name));
+    const { items: found, bin } = await provider.locate(stripDataUrl(parsed.data.image));
     const items: IdentifiedItem[] = found.map((f) => {
       // whole names only: "coconut milk" is not the shop's milk, "blood orange juice" is not Oranges
       const match = isScrap(f.item) ? null : matchIngredient(f.item, catalog, { strict: true });

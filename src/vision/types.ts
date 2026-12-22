@@ -15,9 +15,10 @@ export type LocatedFrame = { items: Located[]; bin: [number, number, number, num
 
 export interface VisionProvider {
   /** Identify food waste in a JPEG (base64, no data: prefix). Throws VisionUnavailableError when the model can't be reached. */
-  detect(jpegBase64: string, catalog: string[]): Promise<Detection[]>;
+  /** Names any food in the photo; the caller decides what is in stock. */
+  detect(jpegBase64: string): Promise<Detection[]>;
   /** Name and place each food in a frame, for the live on-screen tags. Nothing is logged. */
-  locate?(jpegBase64: string, catalog: string[]): Promise<LocatedFrame>;
+  locate?(jpegBase64: string): Promise<LocatedFrame>;
 }
 
 export class VisionUnavailableError extends Error {

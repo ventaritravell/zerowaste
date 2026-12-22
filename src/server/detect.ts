@@ -62,7 +62,7 @@ export async function detectHandler(req: Request, deps: { db: Db; provider: Visi
           confidence: s.kg === null ? Math.min(s.confidence, CONFIDENCE_THRESHOLD - 0.05) : s.confidence,
           spoiled: s.spoiled,
         }))
-      : await provider.detect(stripDataUrl(parsed.data.image), catalog.map((c) => c.name));
+      : await provider.detect(stripDataUrl(parsed.data.image));
   } catch (e) {
     if (e instanceof VisionUnavailableError) {
       console.warn("vision unavailable:", e.message);

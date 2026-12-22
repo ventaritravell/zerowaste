@@ -58,7 +58,7 @@ describe("GeminiVision.locate", () => {
         },
       },
     }));
-    expect((await v.locate("img", ["Lemons"])).items).toHaveLength(1);
+    expect((await v.locate("img")).items).toHaveLength(1);
     expect(tried).toEqual(["gone", "good"]);
   });
 });
@@ -78,13 +78,13 @@ describe("GeminiVision.locate under load", () => {
       20,
     );
     const t = Date.now();
-    expect((await v.locate("img", [])).bin).toEqual([0, 0, 500, 500]);
+    expect((await v.locate("img")).bin).toEqual([0, 0, 500, 500]);
     expect(Date.now() - t).toBeLessThan(1000);
   });
 
   it("says unavailable only when every model failed", async () => {
     const v = new GeminiVision("k", ["a", "b"], async () => ({ models: { generateContent: async () => { throw new Error("busy"); } } }), 4000, 5);
-    await expect(v.locate("img", [])).rejects.toBeInstanceOf(VisionUnavailableError);
+    await expect(v.locate("img")).rejects.toBeInstanceOf(VisionUnavailableError);
   });
 });
 
@@ -100,8 +100,8 @@ describe("over quota", () => {
     const v = new GeminiVision("k", ["limited-model"], async () => ({
       models: { generateContent: async () => { calls++; throw new Error('{"code":429,"message":"Please retry in 20s."}'); } },
     }));
-    await expect(v.locate("img", [])).rejects.toMatchObject({ retryAfterMs: 20_000 });
-    await expect(v.detect("img", [])).rejects.toBeInstanceOf(VisionUnavailableError);
+    await expect(v.locate("img")).rejects.toMatchObject({ retryAfterMs: 20_000 });
+    await expect(v.detect("img")).rejects.toBeInstanceOf(VisionUnavailableError);
     expect(calls).toBe(1);
   });
 });

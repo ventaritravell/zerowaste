@@ -9,10 +9,11 @@ describe("fruit guide", () => {
     expect(g).toMatch(/avocado \(pear-shaped/);
   });
 
-  it("goes into the prompt, which names food by its look before the catalog", () => {
-    const p = detectPrompt(["Avocado", "Oranges"]);
+  it("goes into the prompt, which names any food and never sees the stock list", () => {
+    const p = detectPrompt();
     expect(p).toContain("grapefruit");
-    expect(p).toMatch(/Name each food by what it looks like first/);
+    expect(p).toMatch(/Name any food in the world/);
+    expect(p).not.toMatch(/catalog|Avocado, Oranges/);
   });
 
   it("lists each fruit once, with a real weight", () => {

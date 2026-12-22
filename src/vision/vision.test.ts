@@ -65,7 +65,7 @@ describe("GeminiVision model fallback", () => {
       }),
       50,
     );
-    expect(await v.detect("img", [])).toHaveLength(1);
+    expect(await v.detect("img")).toHaveLength(1);
   });
 
   it("defaults to the steadiest fast model, not the retired 'flash-latest' alias", () => {
@@ -76,13 +76,13 @@ describe("GeminiVision model fallback", () => {
   it("moves to the next model when one is gone or busy", async () => {
     const tried: string[] = [];
     const v = new GeminiVision("k", ["gone", "busy", "good"], clientThat({ gone: "404 NOT_FOUND", busy: "503 UNAVAILABLE" }, tried));
-    expect(await v.detect("img", ["Tomatoes"])).toHaveLength(1);
+    expect(await v.detect("img")).toHaveLength(1);
     expect(tried).toEqual(["gone", "busy", "good"]);
   });
 
   it("reports unavailable with every model's error when all fail", async () => {
     const v = new GeminiVision("k", ["a", "b"], clientThat({ a: "404 A", b: "503 B" }, []));
-    await expect(v.detect("img", [])).rejects.toThrow(/a: 404 A.*b: 503 B/);
+    await expect(v.detect("img")).rejects.toThrow(/a: 404 A.*b: 503 B/);
   });
 
   it("reads a comma-separated GEMINI_MODEL list", () => {
@@ -171,7 +171,7 @@ describe("cartons and spoiled food", () => {
   });
 
   it("asks for whole cartons, never how full they look", () => {
-    const p = detectPrompt(["Oat milk"]);
+    const p = detectPrompt();
     expect(p).toMatch(/whole containers only, never how full/);
     expect(p).not.toMatch(/how full it is/);
   });
@@ -205,7 +205,7 @@ describe("weight from pieces, with the hand as a ruler", () => {
   });
 
   it("asks the model to size food against the hand", () => {
-    expect(detectPrompt(["Bananas"])).toMatch(/hand/i);
-    expect(detectPrompt(["Bananas"])).toMatch(/8\.5 cm/);
+    expect(detectPrompt()).toMatch(/hand/i);
+    expect(detectPrompt()).toMatch(/8\.5 cm/);
   });
 });

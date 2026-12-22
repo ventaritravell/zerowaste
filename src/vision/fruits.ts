@@ -68,7 +68,7 @@ export function fruitGuide(): string {
   const told = FRUITS.filter((f) => f.look).map((f) => `${f.name} (${f.look})`);
   const named = FRUITS.filter((f) => !f.look).map((f) => f.name);
   return [
-    "Fruits you may see, whether or not the shop stocks them, and how to tell look-alikes apart: ",
+    "Look-alikes to tell apart (examples only: name any food, listed here or not): ",
     told.join("; "),
     `. Also: ${named.join(", ")}.`,
   ].join("");
