@@ -313,6 +313,17 @@ describe("LookBudget", () => {
     }
     expect(n).toBe(9);
   });
+  it("on a paid key, looks up to 40 times a minute and keeps 6 of them for throws", () => {
+    const b = new LookBudget();
+    let n = 0;
+    for (let t = 0; t < 60_000; t += 100) if (b.allow(t, 500, false, true)) {
+      b.spend(t);
+      n++;
+    }
+    expect(n).toBe(34);
+    expect(b.allow(59_990, 0, true)).toBe(true);
+  });
+
   it("waits as long as the AI service asks", () => {
     const b = new LookBudget();
     b.block(20_000);

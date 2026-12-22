@@ -148,6 +148,12 @@ async function googleClient(apiKey: string): Promise<GenerateClient> {
 
 /** Models that said "over quota", and until when: asking again sooner only wastes the wait. */
 const resting = new Map<string, number>();
+/**
+ * Models that lately said "busy" (503) or didn't answer in time. The live view asks the others first
+ * for a minute: a busy model often stays busy, and each look that tries it first loses ~0.7 s.
+ */
+const busy = new Map<string, number>();
+const BUSY_MS = 60_000;
 
 /** How long a "quota exceeded" error asks us to wait, or null for any other error. */
 export function quotaWaitMs(message: string): number | null {
@@ -164,7 +170,7 @@ export class GeminiVision implements VisionProvider, OrderReader {
     private makeClient: (apiKey: string) => Promise<GenerateClient> = googleClient,
     private timeoutMs = MODEL_TIMEOUT_MS,
     /** live view only: how long a model may think before the next one starts beside it */
-    private hedgeMs = 1200,
+    private hedgeMs = 700,
   ) {}
 
   async detect(jpegBase64: string): Promise<Detection[]> {
@@ -190,20 +196,25 @@ export class GeminiVision implements VisionProvider, OrderReader {
    * it, and the first answer wins. A busy model then costs ~1 s, not its whole timeout.
    */
   private async race(input: Part[], text: string, schema: object): Promise<string | undefined> {
-    const settled = this.models.map(() => {
+    const now = Date.now();
+    const isBusy = (m: string) => now - (busy.get(m) ?? -Infinity) < BUSY_MS;
+    const models = [...this.models].sort((a, b) => Number(isBusy(a)) - Number(isBusy(b)));
+    const settled = models.map(() => {
       let done = () => {};
       const failed = new Promise<void>((r) => (done = r));
       return { failed, done };
     });
     let won = false;
-    const attempts = this.models.map(async (model, i) => {
+    const attempts = models.map(async (model, i) => {
       if (i > 0) await Promise.race([settled[i - 1].failed, new Promise((r) => setTimeout(r, i * this.hedgeMs))]);
       if (won) throw new VisionUnavailableError("already answered");
       try {
         const out = await this.ask(input, text, schema, this.timeoutMs, [model]);
         won = true;
+        busy.delete(model);
         return out;
       } catch (e) {
+        if (!(e instanceof VisionUnavailableError && /over quota|already answered/.test(e.message))) busy.set(model, Date.now());
         settled[i].done();
         throw e;
       }

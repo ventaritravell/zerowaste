@@ -339,7 +339,8 @@ export class BinWatch {
 export class LookBudget {
   private used: number[] = [];
   private blockedUntil = 0;
-  constructor(private perMinute = 12, private reserve = 3) {}
+  /** Sized for a paid Gemini key (thousands of requests a minute); a free key allowed 15. */
+  constructor(private perMinute = 40, private reserve = 6) {}
 
   block(until: number) {
     this.blockedUntil = until;
@@ -356,7 +357,7 @@ export class LookBudget {
     if (now < this.blockedUntil) return false;
     const n = this.used.length;
     if (n >= this.perMinute - (urgent ? 0 : this.reserve)) return false;
-    const slow = urgent || fresh ? 1 : n > 5 ? 2.5 : 1;
+    const slow = urgent || fresh ? 1 : n > this.perMinute * 0.4 ? 2.5 : 1;
     return now - (this.used.at(-1) ?? -Infinity) >= gap * slow;
   }
   spend(now: number) {

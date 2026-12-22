@@ -82,6 +82,24 @@ describe("GeminiVision.locate under load", () => {
     expect(Date.now() - t).toBeLessThan(1000);
   });
 
+  it("asks the model that answered first next time, while the other one is busy", async () => {
+    const tried: string[] = [];
+    const v = new GeminiVision("k", ["busy-first", "fine-second"], async () => ({
+      models: {
+        generateContent: async ({ model }: { model: string }) => {
+          tried.push(model);
+          if (model === "busy-first") throw new Error('{"error":{"code":503,"message":"This model is currently experiencing high demand."}}');
+          return { text: '{"items":[]}' };
+        },
+      },
+    }), 4000, 1000);
+    await v.locate("img");
+    expect(tried).toEqual(["busy-first", "fine-second"]);
+    tried.length = 0;
+    await v.locate("img");
+    expect(tried).toEqual(["fine-second"]);
+  });
+
   it("says unavailable only when every model failed", async () => {
     const v = new GeminiVision("k", ["a", "b"], async () => ({ models: { generateContent: async () => { throw new Error("busy"); } } }), 4000, 5);
     await expect(v.locate("img")).rejects.toBeInstanceOf(VisionUnavailableError);
