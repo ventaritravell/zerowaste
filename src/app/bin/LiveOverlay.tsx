@@ -5,7 +5,7 @@ import { fmtKg } from "@/domain/format";
 import { co2eOf } from "@/domain/metrics";
 import { FOLLOW_W, type Box } from "./follow";
 import { closeUpRect, coverTransform, toScreenBox } from "./overlay";
-import { BinWatch, LookBudget, type SeenFood, type Throw } from "./watch";
+import { BinWatch, LookBudget, binZone, motionIn, type SeenFood, type Throw } from "./watch";
 import type { YoloBox } from "./yolo";
 
 const FOLLOW_MS = 33; // how often every box is found again
@@ -148,7 +148,7 @@ export function LiveOverlay({
         yoloBusy = false;
         if (c) c.dataset.yolo = `${c.dataset.backend ?? ""} · ${m.ms} ms · ${m.boxes!.length} boxes`;
         const { t, w, h } = yoloShot;
-        watch.spot(m.boxes!.map((b) => ({ x: b.x / w, y: b.y / h, w: b.w / w, h: b.h / h })), t);
+        watch.spot(m.boxes!.map((b) => ({ x: b.x / w, y: b.y / h, w: b.w / w, h: b.h / h, label: b.label, score: b.score })), t);
       }
     };
     worker.onerror = (e) => {
@@ -178,7 +178,8 @@ export function LiveOverlay({
         const body = (await res.json().catch(() => ({}))) as { items?: SeenFood[]; bin?: Box | null; retryAfterMs?: number | null };
         if (stopped) return;
         if (!res.ok || !body.items) {
-          budget.block(performance.now() + (body.retryAfterMs ?? 1500));
+          // a wait to sit out means over Google's per-minute limit: learn it, so a burst doesn't hit it again
+          budget.block(performance.now() + (body.retryAfterMs ?? 1500), body.retryAfterMs != null);
           return;
         }
         watch.answer(body.items, body.bin ?? null, now, moved);
@@ -203,11 +204,8 @@ export function LiveOverlay({
       sctx.drawImage(v, 0, 0, small.width, small.height);
       const frame = { w: small.width, h: small.height, data: sctx.getImageData(0, 0, small.width, small.height).data, t: now };
       const old = watch.history.frames.at(-6); // ~0.2 s ago
-      if (old && old.data.length === frame.data.length) {
-        let n = 0;
-        for (let i = 0; i < frame.data.length; i += 16) if (Math.abs(frame.data[i + 1] - old.data[i + 1]) > 22) n++;
-        if (n / (frame.data.length / 16) > MOVING_PART) lastMove = now;
-      }
+      // only movement at the bin wakes the AI: a cook walking past at the side costs nothing
+      if (old && motionIn(frame, old, watch.bin && binZone(watch.bin)) > MOVING_PART) lastMove = now;
       watch.frame(frame);
       for (const t of watch.thrown(now)) log(t);
     }

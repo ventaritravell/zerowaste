@@ -23,7 +23,7 @@ export type Food = {
 };
 export type Throw = { name: string; kg: number | null; confidence: number; spoiled: boolean; shotAt: number; box: Box };
 
-type Tracked = Food & { votes: Map<string, { score: number; seen: SeenFood }>; trail: { t: number; box: Box }[]; from: Box; born: number; checked: number; misses: number };
+type Tracked = Food & { guessed: boolean; votes: Map<string, { score: number; seen: SeenFood }>; trail: { t: number; box: Box }[]; from: Box; born: number; checked: number; misses: number };
 type Pending = { food: Tracked; at: number; confirmed: boolean };
 
 const GONE_MS = 380; // unseen this long = no longer in the hand
@@ -35,6 +35,11 @@ const MOVED = 0.03; // food in a hand moves at least this much; food lying in th
 const ONE_THROW_MS = 4500; // the same kind of food gone into the bin again this soon is the same throw
 const SAME_THROW_MS = 10_000; // a throw followed in the hand and one seen in the bin this close are one food
 const LANDED = 18; // a spot in the bin changed this much since the last look: something new landed there
+/** YOLO this sure of one of its foods names the box at once, before (or without) an AI look */
+const YOLO_NAME_SCORE = 0.3;
+/** one piece of each food YOLO knows */
+const YOLO_KG: Record<string, number> = { banana: 0.12, apple: 0.18, orange: 0.2, broccoli: 0.3, carrot: 0.07, sandwich: 0.2, "hot dog": 0.1, pizza: 0.3, donut: 0.06, cake: 0.1 };
+export type SpotBox = Box & { label?: string; score?: number };
 
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 const dist = (a: Box, b: Box) => Math.hypot(centre(a).x - centre(b).x, centre(a).y - centre(b).y);
@@ -49,6 +54,36 @@ export function overlap(a: Box, b: Box): number {
 export function family(name: string): string {
   const stem = name.toLowerCase().trim().replace(/\s+(peels?|rinds?|cores?|pits?|stones?|husks?|skins?|stems?|tops?|slices?|halves|half)$/, "");
   return stem.replace(/ies$/, "y").replace(/oes$/, "o").replace(/(?<=[^s])s$/, "");
+}
+
+/**
+ * Where a throw can happen: the bin and the space above it that food falls or is carried through (the
+ * same reach atBin uses), clipped to the picture. Only movement here is worth an AI look.
+ */
+export function binZone(bin: Box): Box {
+  const x0 = Math.max(0, bin.x - bin.w * 0.3);
+  const x1 = Math.min(1, bin.x + bin.w * 1.3);
+  const y0 = Math.max(0, bin.y - Math.max(0.25, bin.h * 0.6));
+  const y1 = Math.min(1, bin.y + bin.h);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** The part of zone (the whole picture when null) whose colour changed between two frames. */
+export function motionIn(a: Frame, b: Frame, zone: Box | null): number {
+  if (a.data.length !== b.data.length) return 0;
+  const z = zone ?? { x: 0, y: 0, w: 1, h: 1 };
+  const x0 = Math.floor(z.x * a.w), x1 = Math.ceil((z.x + z.w) * a.w);
+  const y0 = Math.floor(z.y * a.h), y1 = Math.ceil((z.y + z.h) * a.h);
+  let n = 0;
+  let all = 0;
+  for (let y = y0; y < y1; y += 2) {
+    for (let x = x0; x < x1; x += 2) {
+      const i = (y * a.w + x) * 4 + 1;
+      all++;
+      if (Math.abs(a.data[i] - b.data[i]) > 22) n++;
+    }
+  }
+  return all ? n / all : 0;
 }
 
 /** Is this at the bin's mouth, or about to be? Generous above it: food is let go over the bin and falls. */
@@ -97,7 +132,7 @@ export class BinWatch {
   }
 
   /** YOLO boxed one of the few foods it knows: follow it until the AI names it, or tighten a box we have. */
-  spot(boxes: Box[], t: number) {
+  spot(boxes: SpotBox[], t: number) {
     const i = this.history.near(t);
     if (i < 0) return;
     for (const b of boxes) {
@@ -107,7 +142,11 @@ export class BinWatch {
         // only when it is plainly the same thing seen better, and not at every frame
         const o = overlap(mine.follower.box, b);
         if (o > 0.35 && o < 0.7) this.restart(mine, i, b);
-      } else this.add(i, b, null);
+        this.guess(mine, b, t);
+      } else {
+        const added = this.add(i, b, null);
+        if (added) this.guess(added, b, t);
+      }
     }
   }
 
@@ -135,7 +174,7 @@ export class BinWatch {
       let bestD = Infinity;
       for (const f of free) {
         const d = dist(this.whereAt(f, shotAt), s);
-        const same = f.name !== null && (lone || family(f.name) === family(s.name));
+        const same = f.name !== null && (lone || f.guessed || family(f.name) === family(s.name));
         if (d < bestD && d < Math.max(s.w, s.h, 0.08) * (same ? 1.8 : 0.8)) [best, bestD] = [f, d];
       }
       if (best) {
@@ -289,15 +328,17 @@ export class BinWatch {
     f.lost = true;
   }
 
-  private add(i: number, box: Box, seen: SeenFood | null, shotAt = this.history.frames[i].t) {
+  private add(i: number, box: Box, seen: SeenFood | null, shotAt = this.history.frames[i].t): Tracked | null {
     const start = this.history.frames[i];
     const b = { x: box.x, y: box.y, w: box.w, h: box.h };
     const food: Tracked = {
-      id: this.nextId++, name: null, inCatalog: false, kg: null, confidence: 0, spoiled: false, shotAt, shotBox: b,
+      id: this.nextId++, name: null, guessed: false, inCatalog: false, kg: null, confidence: 0, spoiled: false, shotAt, shotBox: b,
       follower: new Follower(start, b), votes: new Map(), trail: [{ t: start.t, box: b }], from: b, born: start.t, checked: 0, misses: 0,
     };
     if (seen) this.vote(food, seen, shotAt);
-    if (this.replay(food, i)) this.foods.push(food);
+    if (!this.replay(food, i)) return null;
+    this.foods.push(food);
+    return food;
   }
 
   /** Runs a food forward from the photo it was seen in to the present. */
@@ -325,8 +366,16 @@ export class BinWatch {
     return best?.box ?? food.follower.box;
   }
 
+  /** YOLO's own word for a food it knows, shown until the AI names it. Never over the AI's name. */
+  private guess(food: Tracked, b: SpotBox, t: number) {
+    if (!b.label || (b.score ?? 0) < YOLO_NAME_SCORE || (food.name && !food.guessed)) return;
+    const name = b.label.charAt(0).toUpperCase() + b.label.slice(1);
+    Object.assign(food, { name, guessed: true, inCatalog: false, kg: YOLO_KG[b.label] ?? null, confidence: b.score, spoiled: false, shotAt: t, shotBox: { x: b.x, y: b.y, w: b.w, h: b.h } });
+  }
+
   /** The name most looks agree on wins, so one odd answer doesn't rename the food. */
   private vote(food: Tracked, s: SeenFood, shotAt: number) {
+    food.guessed = false;
     const v = food.votes.get(s.name);
     food.votes.set(s.name, { score: (v?.score ?? 0) + s.confidence, seen: s });
     const top = [...food.votes.values()].reduce((a, b) => (b.score > a.score ? b : a)).seen;
@@ -342,8 +391,17 @@ export class LookBudget {
   /** Sized for a paid Gemini key (thousands of requests a minute); a free key allowed 15. */
   constructor(private perMinute = 40, private reserve = 6) {}
 
-  block(until: number) {
+  /**
+   * overLimit: the AI service said "too many this minute". Its limit is lower than ours, so from now on
+   * keep under what fitted in the minute before it said so, or the next burst of throws hits the wall too.
+   */
+  block(until: number, overLimit = false) {
     this.blockedUntil = until;
+    if (!overLimit) return;
+    const last = this.used.at(-1) ?? 0;
+    const fitted = this.used.filter((t) => last - t < 60_000).length;
+    this.perMinute = Math.max(4, Math.min(this.perMinute, fitted - 1));
+    this.reserve = Math.min(this.reserve, Math.floor(this.perMinute / 4));
   }
   waitMs(now: number) {
     return Math.max(0, this.blockedUntil - now);

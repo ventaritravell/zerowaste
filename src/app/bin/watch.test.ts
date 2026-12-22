@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Follower, FOLLOW_W, type Frame } from "./follow";
-import { BinWatch, LookBudget, atBin, family, type SeenFood } from "./watch";
+import { BinWatch, LookBudget, atBin, binZone, family, motionIn, type SeenFood } from "./watch";
 
 const W = FOLLOW_W;
 const H = 108;
@@ -275,6 +275,59 @@ describe("BinWatch", () => {
   });
 });
 
+describe("YOLO's own name", () => {
+  it("names a food YOLO knows at once, and the AI's name replaces it", () => {
+    const w = new BinWatch();
+    run(w, 0, 300, () => ({ cx: 0.2, cy: 0.3 }));
+    w.spot([{ ...boxAt(0.2, 0.3), label: "orange", score: 0.6 }], 200);
+    expect(w.foods.map((f) => f.name)).toEqual(["Orange"]);
+    expect(w.foods[0].kg).toBeCloseTo(0.2);
+    w.answer([seen(0.2, 0.3, { name: "Mandarin", kg: 0.08 })], BIN, 280, true);
+    expect(w.foods.map((f) => f.name)).toEqual(["Mandarin"]);
+    // YOLO keeps seeing an "orange" there: the AI's word stands
+    for (const t of [290, 300]) w.spot([{ ...boxAt(0.2, 0.3), label: "orange", score: 0.7 }], t);
+    expect(w.foods.map((f) => f.name)).toEqual(["Mandarin"]);
+  });
+
+  it("names an unnamed food YOLO boxes later", () => {
+    const w = new BinWatch();
+    run(w, 0, 300, () => ({ cx: 0.2, cy: 0.3 }));
+    w.spot([boxAt(0.2, 0.3)], 200);
+    w.spot([{ ...boxAt(0.2, 0.3), label: "banana", score: 0.5 }], 266);
+    expect(w.foods.map((f) => f.name)).toEqual(["Banana"]);
+  });
+
+  it("doesn't name it from a weak guess", () => {
+    const w = new BinWatch();
+    run(w, 0, 300, () => ({ cx: 0.2, cy: 0.3 }));
+    w.spot([{ ...boxAt(0.2, 0.3), label: "orange", score: 0.2 }], 200);
+    expect(w.foods.map((f) => f.name)).toEqual([null]);
+  });
+});
+
+describe("movement that wakes the AI", () => {
+  it("counts a hand at the bin, and not someone walking past at the side", () => {
+    const zone = binZone(BIN);
+    const still = scene(0, null);
+    const atTheBin = scene(200, { cx: 0.6, cy: 0.45 }); // over the bin's mouth
+    const pastTheSide = scene(200, { cx: 0.08, cy: 0.4 }); // far left, nowhere near the bin
+    expect(motionIn(atTheBin, still, zone)).toBeGreaterThan(0.012);
+    expect(motionIn(pastTheSide, still, zone)).toBe(0);
+  });
+
+  it("watches the whole picture until it knows where the bin is", () => {
+    expect(motionIn(scene(200, { cx: 0.08, cy: 0.4 }), scene(0, null), null)).toBeGreaterThan(0);
+  });
+
+  it("reaches above the bin, where food comes from, and stays inside the picture", () => {
+    const z = binZone(BIN);
+    expect(z.y).toBeLessThan(BIN.y - 0.2);
+    expect(z.x).toBeGreaterThanOrEqual(0);
+    expect(z.x + z.w).toBeCloseTo(Math.min(1, z.x + z.w), 9);
+    expect(z.y + z.h).toBeCloseTo(1, 9); // down to the bin's base at the picture's edge
+  });
+});
+
 it("knows the same fruit by its many names", () => {
   expect(["Bananas", "Banana peel", "banana"].map(family)).toEqual(["banana", "banana", "banana"]);
   expect(["Potatoes", "Strawberries", "Tomato"].map(family)).toEqual(["potato", "strawberry", "tomato"]);
@@ -322,6 +375,19 @@ describe("LookBudget", () => {
     }
     expect(n).toBe(34);
     expect(b.allow(59_990, 0, true)).toBe(true);
+  });
+
+  it("after the AI service says too many, keeps under what fitted in that minute", () => {
+    const b = new LookBudget(40, 6);
+    for (let t = 0; t < 30_000; t += 1500) b.spend(t); // 20 looks, then Google says no
+    b.block(60_000, true);
+    let n = 0;
+    for (let t = 60_000; t < 120_000; t += 100) if (b.allow(t, 500, false, true)) {
+      b.spend(t);
+      n++;
+    }
+    expect(n).toBeLessThan(20);
+    expect(n).toBeGreaterThan(10);
   });
 
   it("waits as long as the AI service asks", () => {

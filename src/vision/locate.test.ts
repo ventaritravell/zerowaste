@@ -82,6 +82,18 @@ describe("GeminiVision.locate under load", () => {
     expect(Date.now() - t).toBeLessThan(1000);
   });
 
+  it("takes turns between the models, so each look costs one request", async () => {
+    const tried: string[] = [];
+    const v = new GeminiVision("k", ["turn-a", "turn-b"], async () => ({
+      models: { generateContent: async ({ model }: { model: string }) => (tried.push(model), { text: '{"items":[]}' }) },
+    }), 4000, 1000);
+    for (let i = 0; i < 4; i++) await v.locate("img");
+    expect(tried).toHaveLength(4); // one request per look
+    expect(tried[0]).not.toBe(tried[1]);
+    expect(tried[2]).toBe(tried[0]);
+    expect(tried[3]).toBe(tried[1]);
+  });
+
   it("asks the model that answered first next time, while the other one is busy", async () => {
     const tried: string[] = [];
     const v = new GeminiVision("k", ["busy-first", "fine-second"], async () => ({

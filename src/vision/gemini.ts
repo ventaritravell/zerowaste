@@ -155,6 +155,11 @@ const resting = new Map<string, number>();
  */
 const busy = new Map<string, number>();
 const BUSY_MS = 60_000;
+/**
+ * Whose turn it is for the next live look. Each model has its own per-minute limit at Google, so taking
+ * turns doubles how many looks a burst of throws gets before either says "too many".
+ */
+let turn = 0;
 
 /** How long a "quota exceeded" error asks us to wait, or null for any other error. */
 export function quotaWaitMs(message: string): number | null {
@@ -171,7 +176,7 @@ export class GeminiVision implements VisionProvider, OrderReader {
     private makeClient: (apiKey: string) => Promise<GenerateClient> = googleClient,
     private timeoutMs = MODEL_TIMEOUT_MS,
     /** live view only: how long a model may think before the next one starts beside it */
-    private hedgeMs = 700,
+    private hedgeMs = 2000,
   ) {}
 
   async detect(jpegBase64: string): Promise<Detection[]> {
@@ -200,7 +205,9 @@ export class GeminiVision implements VisionProvider, OrderReader {
   private async race(input: Part[], text: string, schema: object): Promise<string | undefined> {
     const now = Date.now();
     const isBusy = (m: string) => now - (busy.get(m) ?? -Infinity) < BUSY_MS;
-    const models = [...this.models].sort((a, b) => Number(isBusy(a)) - Number(isBusy(b)));
+    const free = this.models.filter((m) => !isBusy(m));
+    const start = free.length ? turn++ % free.length : 0;
+    const models = [...free.slice(start), ...free.slice(0, start), ...this.models.filter(isBusy)];
     const settled = models.map(() => {
       let done = () => {};
       const failed = new Promise<void>((r) => (done = r));
