@@ -1,14 +1,24 @@
 # Kitchen Zero
 
-**A camera over the kitchen bin that orders the exact amount next week — and proves it with a public badge.**
+**A camera over the school kitchen bin that orders the exact amount next week — so school meal money feeds children, not the bin.**
 
-Restaurants throw away food they paid for, then order the same again next week. Kitchen Zero closes that loop:
+School kitchens throw away a lot of food. They order perishables out of habit, some goes off before it's served, and next week the same order goes out again. Every euro in the bin is a euro a tight school meal budget can't spend on children's food, and the waste adds to the climate crisis children will grow up in.
 
-1. **Bin camera** — a webcam or phone above the kitchen bin. Every throw is named, weighed and priced at the restaurant's wholesale cost. Mixed throws are split item by item.
+Kitchen Zero closes that loop. It's built first for school cafeterias, and works the same way in restaurants and any other kitchen that buys food every week:
+
+1. **Bin camera** — a webcam or phone above the kitchen bin. Every throw is named, weighed and priced at the kitchen's wholesale cost. Mixed throws are split item by item. Staff just throw: no buttons, no scales.
 2. **Supplier order engine** — predicts next week's need per ingredient from the last 4 weeks of deliveries, bin logs and run-outs: a product that was 30% wasted is ordered 30% lighter (never more than half), one that ran out is ordered more, rounded to the supplier's pack size. The order goes to the supplier on **Telegram**; accepting it books next Monday's delivery.
-3. **Verified Zero-Waste badge** — a public page with a QR code for the window or menu. It shows the restaurant's live waste rate, computed only from bin logs and deliveries. Nobody can type the numbers in, and skipping the camera can't earn it (see below).
+3. **Compost for the school garden** — fruit and veg scraps are offered in one tap to the school garden or a community garden.
+4. **Verified Zero-Waste badge** — a public page with a QR code that a school can share with parents, teachers and students (or a restaurant can put in its window). It shows the kitchen's live waste rate, computed only from bin logs and deliveries. Nobody can type the numbers in, and skipping the camera can't earn it (see below).
 
-Built for **Arbiter Hacks V1 — Theme Track: Rethinking Waste**. The live demo is a smoothie bar in Valencia, "Verde Smoothie Bar", reset every morning.
+Entered in **unihacks** (Waste and Recycling track), a high school hackathon inspired by issues UNICEF works on. First built for **Arbiter Hacks V1** — see [Prior work](#prior-work-and-credits). The live demo kitchen is a smoothie bar in Valencia, "Verde Smoothie Bar", reset every morning; a school kitchen uses the same screens.
+
+## Why school kitchens
+
+- **Meal budgets go further.** Food that's never over-ordered is money the school keeps for better meals.
+- **Less pollution where children live.** Less food in landfill means less methane, and smaller orders mean fewer delivery trucks near schools.
+- **Scraps grow food.** Peels and trimmings become compost for school gardens, where students can grow vegetables.
+- **Students can follow it.** The badge turns the cafeteria's waste into one number the whole school can watch fall, week by week.
 
 ## Screens
 
@@ -28,7 +38,7 @@ There is no sign-in: every screen opens straight away.
 Two models, each doing what it's good at:
 
 - **On-device boxes (YOLO11n).** In the browser, a YOLO11n ONNX model runs in a web worker (WebGPU or WASM) and spots the few foods it knows. Gemini names every food and finds the bin; a small on-device follower (`src/app/bin/follow.ts`) then keeps each box on the food about 30 times a second. When followed food vanishes at the bin, that is a throw and it's logged by itself (`src/app/bin/watch.ts`). YOLO's own class names are never shown: they're often wrong for kitchen food.
-- **Naming and weighing (Gemini Flash-Lite).** While something moves over the bin, up to two frames a second go to `gemini-3.1-flash-lite` (falling back to `gemini-3.5-flash-lite`) with the restaurant's ingredient catalog and a strict JSON schema. Each box gets a name, a piece count and one piece's weight, shown live in side cards (`≈ 120 g`, CO2e, on your stock list or not).
+- **Naming and weighing (Gemini Flash-Lite).** While something moves over the bin, up to two frames a second go to `gemini-3.1-flash-lite` (falling back to `gemini-3.5-flash-lite`) with the kitchen's ingredient catalog and a strict JSON schema. Each box gets a name, a piece count and one piece's weight, shown live in side cards (`≈ 120 g`, CO2e, on your stock list or not).
 - **Logging a throw.** Motion-triggered capture (movement over the bin, then 2 s of stillness, 5 s cooldown) sends one frame with the same schema. The reply is a **list**, one entry per item, so a mixed throw (banana peels + half a mango + spinach) logs as three rows, not one:
   `{ item, category, count, unit_weight_kg, estimated_weight_kg, hand_visible, spoiled, confidence }`.
 - **Weight calibration.** A single overhead photo can't weigh food, so the model counts pieces and estimates one piece; the app holds that piece weight within 0.5×–1.5× of a typical piece for ~30 known items (a banana ≈ 120 g, a handful of spinach ≈ 30 g, an avocado ≈ 200 g). Dense items stop being over-guessed and leafy ones stop looking heavier than they are. With no hand in the shot to show the scale, the throw goes to the cook to check, and the confirm card has **− / + one piece** buttons.
@@ -71,7 +81,7 @@ With no `DATABASE_URL`, data lives in an embedded Postgres (PGlite) under `.data
 npm test                     # 188 unit + integration tests
 ```
 
-Deploying: see [docs/DEPLOY.md](docs/DEPLOY.md). The public demo restaurant is rebuilt every morning by a Vercel cron (`/api/cron/reseed`, needs `CRON_SECRET`) so its weeks stay current.
+Deploying: see [docs/DEPLOY.md](docs/DEPLOY.md). The public demo kitchen is rebuilt every morning by a Vercel cron (`/api/cron/reseed`, needs `CRON_SECRET`) so its weeks stay current.
 
 ## Stack
 
@@ -91,6 +101,13 @@ src/server/     request handlers (detect, identify, writes, Telegram, imports, d
 src/db/         schema, client (Postgres or PGlite), queries, seed
 docs/           submission writeup, video script, deploy guide
 ```
+
+## Prior work and credits
+
+- **Where it started.** I first built Kitchen Zero in December 2026 for Arbiter Hacks V1 (Theme Track: Rethinking Waste), as a tool for restaurant kitchens. That version already had the bin camera, the order engine, compost and the public badge.
+- **What changed for unihacks.** I refocused the project on school kitchens and the children they feed: the problem statement, the impact and this README, plus a new demo video.
+- **AI tools.** Claude (Anthropic) helped write the code, the docs and the demo video. Inside the app, Google Gemini names and weighs food, and YOLO11n by Ultralytics (AGPL-3.0) finds it on the device.
+- **Open-source code and services.** Next.js, Tailwind CSS, Drizzle ORM, PGlite, onnxruntime-web and Vitest, under their own licences; Supabase, Vercel and the Telegram Bot API on their free tiers.
 
 ## License
 
