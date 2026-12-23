@@ -1,6 +1,6 @@
 # Zero-Waste Kitchen — design
 
-Date: 2026-12-17 · Hackathon: Arbiter Hacks V1, Theme Track "Rethinking Waste"
+Date: 2026-12-17 · Theme: "Rethinking Waste"
 Deadline: 2026-12-20 21:00 PST = 2026-12-21 06:00 CET (late = not judged)
 
 ## Intent

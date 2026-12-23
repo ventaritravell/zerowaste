@@ -11,7 +11,7 @@ Kitchen Zero closes that loop. It's built first for school cafeterias, and works
 3. **Compost for the school garden** — fruit and veg scraps are offered in one tap to the school garden or a community garden.
 4. **Verified Zero-Waste badge** — a public page with a QR code that a school can share with parents, teachers and students (or a restaurant can put in its window). It shows the kitchen's live waste rate, computed only from bin logs and deliveries. Nobody can type the numbers in, and skipping the camera can't earn it (see below).
 
-Entered in **unihacks** (Waste and Recycling track), a high school hackathon inspired by issues UNICEF works on. First built for **Arbiter Hacks V1** — see [Prior work](#prior-work-and-credits). The live demo kitchen is a smoothie bar in Valencia, "Verde Smoothie Bar", reset every morning; a school kitchen uses the same screens.
+Entered in **unihacks** (Waste and Recycling track), a high school hackathon inspired by issues UNICEF works on. Built in December 2026 — see [Prior work](#prior-work-and-credits). The live demo kitchen is a smoothie bar in Valencia, "Verde Smoothie Bar", reset every morning; a school kitchen uses the same screens.
 
 ## Why school kitchens
 
@@ -104,7 +104,7 @@ docs/           submission writeup, video script, deploy guide
 
 ## Prior work and credits
 
-- **Where it started.** I first built Kitchen Zero in December 2026 for Arbiter Hacks V1 (Theme Track: Rethinking Waste), as a tool for restaurant kitchens. That version already had the bin camera, the order engine, compost and the public badge.
+- **Where it started.** I started building Kitchen Zero in December 2026, first as a tool for restaurant kitchens. That version already had the bin camera, the order engine, compost and the public badge.
 - **What changed for unihacks.** I refocused the project on school kitchens and the children they feed: the problem statement, the impact and this README, plus a new demo video.
 - **AI tools.** Claude (Anthropic) helped write the code, the docs and the demo video. Inside the app, Google Gemini names and weighs food, and YOLO11n by Ultralytics (AGPL-3.0) finds it on the device.
 - **Open-source code and services.** Next.js, Tailwind CSS, Drizzle ORM, PGlite, onnxruntime-web and Vitest, under their own licences; Supabase, Vercel and the Telegram Bot API on their free tiers.
