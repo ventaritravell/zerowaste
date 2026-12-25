@@ -1,7 +1,7 @@
 /** Line icons for the sidebar and tab bar (24px grid, 1.8 stroke). */
 const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
-export function NavIcon({ name, className = "size-5" }: { name: "today" | "bin" | "orders" | "deliveries" | "help" | "badge"; className?: string }) {
+export function NavIcon({ name, className = "size-5" }: { name: "today" | "bin" | "orders" | "deliveries" | "help" | "badge" | "kids"; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className={className}>
       {name === "today" && (
@@ -37,6 +37,14 @@ export function NavIcon({ name, className = "size-5" }: { name: "today" | "bin" 
           <circle cx="12" cy="12" r="9" />
           <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14" />
           <path d="M12 17.5v.01" />
+        </g>
+      )}
+      {name === "kids" && (
+        <g {...P}>
+          <path d="M7 8h10a4 4 0 0 1 4 4v3a3 3 0 0 1-5.4 1.8L14.5 15h-5l-1.1 1.8A3 3 0 0 1 3 15v-3a4 4 0 0 1 4-4z" />
+          <path d="M7.5 11v3M6 12.5h3" />
+          <circle cx="15.5" cy="11.5" r=".6" />
+          <circle cx="17.5" cy="13.5" r=".6" />
         </g>
       )}
       {name === "badge" && (

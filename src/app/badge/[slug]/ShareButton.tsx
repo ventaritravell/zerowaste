@@ -3,7 +3,15 @@
 import { useState } from "react";
 
 /** Opens the phone's share sheet; on a computer it copies the link instead. */
-export function ShareButton({ url, title }: { url: string; title: string }) {
+export function ShareButton({
+  url,
+  title,
+  className = "w-full rounded-full bg-white py-3.5 text-base font-bold text-ink hover:bg-white/90",
+}: {
+  url: string;
+  title: string;
+  className?: string;
+}) {
   const [copied, setCopied] = useState(false);
   async function share() {
     if (navigator.share) {
@@ -19,7 +27,7 @@ export function ShareButton({ url, title }: { url: string; title: string }) {
     setTimeout(() => setCopied(false), 2000);
   }
   return (
-    <button type="button" onClick={share} className="w-full rounded-full bg-white py-3.5 text-base font-bold text-ink hover:bg-white/90" aria-live="polite">
+    <button type="button" onClick={share} className={className} aria-live="polite">
       {copied ? "Link copied" : "Share"}
     </button>
   );

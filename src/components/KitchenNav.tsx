@@ -39,7 +39,7 @@ export function KitchenNav({
     <>
       <Welcome restaurant={restaurant} />
 
-      {/* top bar: the restaurant, Telegram, the public badge and help */}
+      {/* top bar: the restaurant, Telegram, the kids' game, the public badge and help */}
       <header className="kitchen-shell sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-ink/8 bg-white/90 px-4 backdrop-blur lg:px-8">
         <span
           aria-hidden
@@ -53,6 +53,9 @@ export function KitchenNav({
         </span>
         <Link href="/telegram" aria-label="Telegram settings" className="grid size-9 place-items-center rounded-full bg-row text-[#2AABEE]">
           <TelegramGlyph className="size-5" />
+        </Link>
+        <Link href="/kids" aria-label="Kids' game" title="Kids' game" className="grid size-9 place-items-center rounded-full bg-row text-ink">
+          <NavIcon name="kids" />
         </Link>
         <Link href={badgeHref} aria-label="Public badge" title="Public badge" className="grid size-9 place-items-center rounded-full bg-row text-ink">
           <NavIcon name="badge" />
