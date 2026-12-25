@@ -65,3 +65,28 @@ describe("queries", () => {
     expect(await getRestaurant(db, "nope")).toBeNull();
   });
 });
+
+describe("getMonthSeries", () => {
+  it("counts one kitchen's bin by month, without trim or older logs", async () => {
+    const { restaurants, wasteLogs } = await import("./schema");
+    const { getMonthSeries } = await import("./queries");
+    const db = await createMemoryDb();
+    const [a, b] = await db
+      .insert(restaurants)
+      .values([{ slug: "a", name: "A", city: "X" }, { slug: "b", name: "B", city: "X" }])
+      .returning();
+    const log = (restaurantId: number, at: string, kg: number, label: string) => ({
+      restaurantId, label, kg, cost: 0, source: "manual" as const, loggedAt: new Date(at),
+    });
+    await db.insert(wasteLogs).values([
+      log(a.id, "2026-11-05T12:00:00+01:00", 3, "Bread"),
+      log(a.id, "2026-11-06T12:00:00+01:00", 2, "Mango pit"),
+      log(a.id, "2026-12-03T12:00:00+01:00", 1.5, "Pears"),
+      log(a.id, "2026-07-03T12:00:00+02:00", 8, "Pears"),
+      log(b.id, "2026-11-05T12:00:00+01:00", 7, "Bread"),
+    ]);
+    const s = await getMonthSeries(db, a.id, 3, NOW);
+    expect(s.map((m) => m.kg)).toEqual([0, 3, 1.5]);
+    expect(s[2].isCurrent).toBe(true);
+  });
+});

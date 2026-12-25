@@ -4,7 +4,8 @@ import { deliveries, ingredients, orders, restaurants, suppliers, wasteLogs } fr
 import type { IngredientWeek } from "@/domain/orders";
 import { forecastLine, isOldBatchSpoil, ranOutDays, type ForecastLine, type WeekWindow } from "@/domain/forecast";
 import { wasteRate, weekTotals } from "@/domain/metrics";
-import { shiftWeek, weekRange } from "@/domain/week";
+import { shiftMonth, shiftWeek, weekRange } from "@/domain/week";
+import { monthTotals, type MonthTotal } from "@/domain/monthStats";
 import { binWeeks, type BinWeek } from "@/domain/binStats";
 import { isScrap } from "@/vision/match";
 
@@ -303,4 +304,14 @@ export async function getBinWeeks(db: Db, restaurantId: number, now: Date, weeks
     now,
     weeks,
   );
+}
+
+/** Food thrown away per calendar month (trim left out), the last `months` months, oldest first. */
+export async function getMonthSeries(db: Db, restaurantId: number, months: number, now: Date): Promise<MonthTotal[]> {
+  const since = shiftMonth(now, -(months - 1));
+  const logs = await db
+    .select({ at: wasteLogs.loggedAt, kg: wasteLogs.kg, label: wasteLogs.label })
+    .from(wasteLogs)
+    .where(and(eq(wasteLogs.restaurantId, restaurantId), gte(wasteLogs.loggedAt, since)));
+  return monthTotals(logs.map((l) => ({ ...l, at: new Date(l.at) })), now, months);
 }
