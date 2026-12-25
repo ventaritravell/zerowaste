@@ -1,7 +1,8 @@
 /**
- * "Kitchen Week": a school kitchen's week, for the students' game. Monday's order arrives, lunch
- * eats each food's daily amount (oldest first), and what's left ages on the counter until the
- * player cooks it, composts it or bins it. On Friday the player writes next week's order.
+ * "Kitchen Week": a school kitchen's week, for the students' game. The week's order arrives in two
+ * halves, on Monday and Wednesday. Lunch eats each food's daily amount (oldest first), and what's
+ * left ages on the counter until the player cooks it, composts it or bins it. What is still there
+ * after Thursday's lunch is wasted. On Friday the player writes next week's order.
  * Pure and deterministic, so it's fully unit-tested; the 3D kitchen only draws this state.
  */
 
@@ -39,6 +40,8 @@ export const KITCHEN_FOODS: KitchenFood[] = [
 export const SCHOOL_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday"] as const;
 /** day index of Friday, when the order is written */
 export const ORDER_DAY = SCHOOL_DAYS.length;
+/** day index of the second delivery (Wednesday) */
+export const SECOND_DELIVERY_DAY = 2;
 
 export type Stage = "fresh" | "old" | "spoiled";
 export type Station = "cook" | "compost" | "bin";
@@ -47,7 +50,8 @@ export type Outcome = {
   foodId: KitchenFoodId;
   units: number;
   stage: Stage;
-  station: Station | "auto-bin";
+  /** auto-bin: spoiled food left out overnight; left-over: still on the counter after Thursday */
+  station: Station | "auto-bin" | "left-over";
   result: "saved" | "good-compost" | "wasted" | "too-late";
   eur: number;
 };
@@ -60,6 +64,8 @@ export type KitchenWeek = {
   eaten: Counts;
   /** children who wanted it at lunch but it had run out */
   ranOut: Counts;
+  /** what arrives on Wednesday */
+  secondHalf: Counts;
   outcomes: Outcome[];
   nextId: number;
 };
@@ -95,13 +101,21 @@ function lunch(s: KitchenWeek): KitchenWeek {
   return { ...s, piles: piles.filter((p) => p.units > 0), eaten, ranOut };
 }
 
-export function newWeek(): KitchenWeek {
+export type Order = Partial<Record<KitchenFoodId, number>>;
+
+/** The week starts with Monday's half of the order delivered and Monday's lunch served. */
+export function newWeek(order: Order = {}): KitchenWeek {
   const delivered = zero();
-  const piles = KITCHEN_FOODS.map((f, i) => {
-    delivered[f.id] = f.startOrder;
-    return { id: i + 1, foodId: f.id, units: f.startOrder, age: 0 };
-  });
-  return lunch({ day: 0, piles, delivered, eaten: zero(), ranOut: zero(), outcomes: [], nextId: piles.length + 1 });
+  const secondHalf = zero();
+  const piles: Pile[] = [];
+  for (const f of KITCHEN_FOODS) {
+    const total = Math.max(0, Math.round(order[f.id] ?? f.startOrder));
+    const monday = Math.ceil(total / 2);
+    delivered[f.id] = total;
+    secondHalf[f.id] = total - monday;
+    if (monday > 0) piles.push({ id: piles.length + 1, foodId: f.id, units: monday, age: 0 });
+  }
+  return lunch({ day: 0, piles, delivered, secondHalf, eaten: zero(), ranOut: zero(), outcomes: [], nextId: piles.length + 1 });
 }
 
 function judge(stage: Stage, station: Station): Outcome["result"] {
@@ -124,7 +138,10 @@ export function handle(s: KitchenWeek, pileId: number, station: Station): Kitche
   return { ...s, piles, outcomes: [...s.outcomes, outcome] };
 }
 
-/** Night falls: spoiled piles left out go in the bin, the rest ages a day, and lunch is served. */
+/**
+ * Night falls: spoiled piles left out go in the bin and the rest ages a day. Then the next morning:
+ * Wednesday's delivery arrives and lunch is served; on Friday, whatever is left is wasted.
+ */
 export function nextDay(s: KitchenWeek): KitchenWeek {
   if (s.day >= ORDER_DAY) return s;
   const binned: Outcome[] = s.piles
@@ -134,12 +151,22 @@ export function nextDay(s: KitchenWeek): KitchenWeek {
       return { foodId: p.foodId, units: p.units, stage: "spoiled", station: "auto-bin", result: "wasted", eur: money(p.units * food.unitEur) };
     });
   const piles = s.piles.filter((p) => stageOf(foodOf(p.foodId), p.age) !== "spoiled").map((p) => ({ ...p, age: p.age + 1 }));
-  const next = { ...s, day: s.day + 1, piles, outcomes: [...s.outcomes, ...binned] };
-  return next.day < ORDER_DAY ? lunch(next) : next;
+  const day = s.day + 1;
+  let nextId = s.nextId;
+  if (day === SECOND_DELIVERY_DAY) {
+    for (const f of KITCHEN_FOODS) if (s.secondHalf[f.id] > 0) piles.push({ id: nextId++, foodId: f.id, units: s.secondHalf[f.id], age: 0 });
+  }
+  const next = { ...s, day, piles, nextId, outcomes: [...s.outcomes, ...binned] };
+  if (day < ORDER_DAY) return lunch(next);
+  const leftOver: Outcome[] = piles.map((p) => {
+    const food = foodOf(p.foodId);
+    return { foodId: p.foodId, units: p.units, stage: stageOf(food, p.age), station: "left-over", result: "wasted", eur: money(p.units * food.unitEur) };
+  });
+  return { ...next, piles: [], outcomes: [...next.outcomes, ...leftOver] };
 }
 
 /** How close an order is to the exact amount, 0–100 (100 = every food exact). */
-export function orderAccuracy(order: Partial<Record<KitchenFoodId, number>>): number {
+export function orderAccuracy(order: Order): number {
   const parts = KITCHEN_FOODS.map((f) => {
     const need = needed(f);
     return Math.max(0, 1 - Math.abs((order[f.id] ?? 0) - need) / need);
