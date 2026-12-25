@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FoodIcon } from "@/components/FoodIcon";
 import { KIDS_FOODS, type KidsFood } from "@/domain/kidsFacts";
 import {
@@ -44,6 +44,8 @@ function outcomeText(o: Outcome): string {
     case "too-late":
       return `Too late to cook: these ${f.units} are spoiled. Compost them.`;
     default:
+      if (o.station === "compost")
+        return `${n} composted, but they were still good: ${eur(o.eur)} wasted. Cook food before it spoils.`;
       return o.stage === "spoiled"
         ? `${n} in the bin: ${eur(o.eur)} wasted. Spoiled food can go to compost instead.`
         : `${n} in the bin, and they were still good: ${eur(o.eur)} wasted.`;
@@ -87,6 +89,20 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
   const bestKey = `kz-kitchen-best-${slug}`;
   const best = useSyncExternalStore(subscribeBest, () => readBest(bestKey), () => null);
   const sectionRef = useRef<HTMLElement>(null);
+  const dayTitleRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const endDayRef = useRef<HTMLButtonElement>(null);
+  /** where keyboard focus goes after the next render: a row of the list, or the day's title */
+  const focusNext = useRef<number | "day" | null>(null);
+  useEffect(() => {
+    const target = focusNext.current;
+    if (target === null) return;
+    focusNext.current = null;
+    if (target === "day") return dayTitleRef.current?.focus();
+    const rows = listRef.current?.querySelectorAll("li");
+    const row = rows && rows.length > 0 ? rows[Math.min(target, rows.length - 1)] : null;
+    (row?.querySelector("button") ?? endDayRef.current)?.focus();
+  }, [week, phase]);
 
 
   const piles: ScenePile[] = useMemo(
@@ -98,6 +114,12 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
   const lastIsMine = !!last;
   const overnight = today.filter((o) => o.station === "auto-bin");
   const totals = weekTotals(week);
+
+  /** from the buttons under the 3D view: keep the keyboard on the next pile */
+  function actFromList(index: number, id: number, station: Station) {
+    focusNext.current = index;
+    act(id, station);
+  }
 
   function act(id: number | null, station: Station) {
     if (id === null) return;
@@ -111,6 +133,7 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
     setOrder(Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, f.startOrder])) as Record<KitchenFoodId, number>);
     setSelected(null);
     setPhase("play");
+    focusNext.current = "day";
     requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }
 
@@ -119,6 +142,7 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
     setWeek(next);
     setDayFrom(week.outcomes.length);
     setSelected(null);
+    focusNext.current = "day";
     if (next.day >= ORDER_DAY) setPhase("order");
   }
 
@@ -134,9 +158,9 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
         <h2 id="kw-title" className="font-display text-4xl font-extrabold">Kitchen Week</h2>
         <p className="mt-2 text-lg text-white/80">You run the {school} kitchen for one week.</p>
         <ul className="mt-4 space-y-2 text-white/75">
-          <li><b className="text-white">Monday:</b> the order arrives. After each lunch, some food is left on the counter.</li>
+          <li><b className="text-white">Monday and Wednesday:</b> half the order arrives each time. After each lunch, some food is left on the counter.</li>
           <li><b className="text-white">Every day:</b> drag leftovers to the oven to cook them, to the compost, or to the bin. Or keep them for tomorrow, but watch them go off.</li>
-          <li><b className="text-white">Friday:</b> write next week&apos;s order, so less food is left over.</li>
+          <li><b className="text-white">Friday:</b> food still on the counter after Thursday is wasted. Write next week&apos;s order so there is none.</li>
         </ul>
         <button type="button" onClick={start} className="mt-6 w-full rounded-full bg-lime py-4 font-display text-xl font-bold hover:bg-lime/90 focus-visible:outline-4 focus-visible:outline-scan">
           Start the week
@@ -157,7 +181,9 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
   return (
     <section ref={sectionRef} aria-label="Kitchen Week" className="scroll-mt-2 space-y-3 rounded-3xl bg-ink p-3 text-white sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-        <h2 className="font-display text-2xl font-extrabold">{dayName} · after lunch</h2>
+        <h2 ref={dayTitleRef} tabIndex={-1} className="font-display text-2xl font-extrabold outline-none">
+          {dayName} · after lunch
+        </h2>
         <p className="text-sm tabular-nums">
           <span className="text-gain">Saved {eur(totals.savedEur)}</span> · <span className="text-[#ff8a75]">Wasted {eur(totals.wastedEur)}</span>
         </p>
@@ -165,7 +191,6 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
 
       <KitchenScene piles={piles} selected={selected} onSelect={setSelected} onDrop={(id, s) => act(id, s)} />
 
-      <p className="px-1 text-xs text-white/60">Drag food onto the oven, the compost or the bin. Turn the kitchen by dragging the room.</p>
 
       <div aria-live="polite" className="min-h-[5.5rem]">
         {!lastIsMine && overnight.length > 0 && (
@@ -204,8 +229,8 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
         {piles.length === 0 ? (
           <p className="mt-2 text-sm text-white/70">Nothing left. That&apos;s a zero-waste day!</p>
         ) : (
-          <ul className="mt-2 space-y-2">
-            {piles.map((p) => {
+          <ul ref={listRef} className="mt-2 space-y-2">
+            {piles.map((p, index) => {
               const f = foodOf(p.foodId);
               const isSel = selected === p.id;
               return (
@@ -220,7 +245,7 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
                       <button
                         key={s.id}
                         type="button"
-                        onClick={() => act(p.id, s.id)}
+                        onClick={() => actFromList(index, p.id, s.id)}
                         aria-label={`${s.label} the ${p.units} ${f.units}${s.id === "cook" ? ` (${f.recipe})` : ""}`}
                         title={s.id === "cook" ? `Cook: ${f.recipe}` : s.label}
                         className="rounded-full bg-row px-3 py-2 text-sm font-bold hover:bg-steel-dark focus-visible:outline-4 focus-visible:outline-scan"
@@ -236,11 +261,44 @@ export function KitchenWeek({ slug, school }: { slug: string; school: string }) 
         )}
       </div>
 
-      <button type="button" onClick={endDay} className="w-full rounded-full bg-lime py-4 font-display text-lg font-bold hover:bg-lime/90 focus-visible:outline-4 focus-visible:outline-scan">
+      <button ref={endDayRef} type="button" onClick={endDay} className="w-full rounded-full bg-lime py-4 font-display text-lg font-bold hover:bg-lime/90 focus-visible:outline-4 focus-visible:outline-scan">
         {isThursday ? "Friday: write next week's order →" : `End ${dayName} → next day`}
       </button>
       {piles.some((p) => p.stage === "spoiled") && <p className="text-center text-xs text-[#ffb4a6]">Spoiled food left out tonight goes in the bin by itself.</p>}
     </section>
+  );
+}
+
+const clampOrder = (v: number) => Math.max(0, Math.min(200, Math.round(v)));
+
+/** A number box a child can clear and retype: the text is theirs until they leave the box. */
+function OrderInput({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    // changed by the + and − buttons
+    setShown(value);
+    setText(String(value));
+  }
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={0}
+      max={200}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const v = Number(e.target.value);
+        if (e.target.value.trim() !== "" && Number.isFinite(v)) {
+          setShown(clampOrder(v));
+          onChange(clampOrder(v));
+        }
+      }}
+      onBlur={() => setText(String(value))}
+      aria-label={label}
+      className="w-14 rounded-lg border border-ink/15 bg-white py-1.5 text-center font-bold tabular-nums"
+    />
   );
 }
 
@@ -255,12 +313,23 @@ function OrderBoard({
   setOrder: (fn: (o: Record<KitchenFoodId, number>) => Record<KitchenFoodId, number>) => void;
   onSend: () => void;
 }) {
-  const bump = (id: KitchenFoodId, d: number) => setOrder((o) => ({ ...o, [id]: Math.max(0, Math.min(200, o[id] + d)) }));
+  const bump = (id: KitchenFoodId, d: number) => setOrder((o) => ({ ...o, [id]: clampOrder(o[id] + d) }));
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titleRef.current?.focus(), []);
+  const leftOver = week.outcomes.filter((o) => o.station === "left-over");
   return (
     <section aria-labelledby="order-title" className="rounded-3xl bg-ink p-4 text-white sm:p-6">
       <div className="rounded-2xl bg-[#fffdf5] p-4 text-ink shadow-lg sm:p-5">
-        <h2 id="order-title" className="font-display text-2xl font-extrabold">Friday · next week&apos;s order</h2>
-        <p className="mt-1 text-sm text-ink-soft">The children eat the same every week. Order what they ate, no more, no less.</p>
+        <h2 id="order-title" ref={titleRef} tabIndex={-1} className="font-display text-2xl font-extrabold outline-none">
+          Friday · next week&apos;s order
+        </h2>
+        {leftOver.length > 0 && (
+          <p className="mt-2 rounded-xl bg-[#fde8e4] p-2.5 text-sm text-[#8a2a17]">
+            Still on the counter after Thursday&apos;s lunch, so wasted:{" "}
+            {leftOver.map((o) => `${o.units} ${foodOf(o.foodId).units}`).join(", ")} ({eur(leftOver.reduce((n, o) => n + o.eur, 0))}).
+          </p>
+        )}
+        <p className="mt-2 text-sm text-ink-soft">The children eat the same every week. Order what they wanted, no more, no less.</p>
         <table className="mt-3 w-full text-sm">
           <thead>
             <tr className="text-left text-ink-soft">
@@ -287,18 +356,10 @@ function OrderBoard({
                 <td className="py-2">
                   <span className="flex items-center justify-center gap-1">
                     <button type="button" onClick={() => bump(f.id, -1)} aria-label={`One fewer ${f.units}`} className="size-9 rounded-full bg-row text-lg font-bold hover:bg-steel-dark focus-visible:outline-4 focus-visible:outline-scan">−</button>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={200}
+                    <OrderInput
+                      label={`${f.name} to order next week`}
                       value={order[f.id]}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        if (Number.isFinite(v)) setOrder((o) => ({ ...o, [f.id]: Math.max(0, Math.min(200, Math.round(v))) }));
-                      }}
-                      aria-label={`${f.name} to order next week`}
-                      className="w-14 rounded-lg border border-ink/15 bg-white py-1.5 text-center font-bold tabular-nums"
+                      onChange={(v) => setOrder((o) => ({ ...o, [f.id]: v }))}
                     />
                     <button type="button" onClick={() => bump(f.id, 1)} aria-label={`One more ${f.units}`} className="size-9 rounded-full bg-row text-lg font-bold hover:bg-steel-dark focus-visible:outline-4 focus-visible:outline-scan">+</button>
                   </span>
@@ -319,6 +380,8 @@ function OrderBoard({
 function Results({ week, order, best, onAgain }: { week: Week; order: Record<KitchenFoodId, number>; best: number | null; onAgain: () => void }) {
   const t = weekTotals(week);
   const accuracy = orderAccuracy(order);
+  const resTitleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => resTitleRef.current?.focus(), []);
   const extra = (o: Record<KitchenFoodId, number>) => KITCHEN_FOODS.reduce((n, f) => n + Math.max(0, o[f.id] - needed(f)) * f.unitEur, 0);
   const before = extra(week.delivered);
   const after = extra(order);
@@ -329,7 +392,7 @@ function Results({ week, order, best, onAgain }: { week: Week; order: Record<Kit
 
   return (
     <section aria-labelledby="res-title" className="rounded-3xl bg-ink p-6 text-white sm:p-8">
-      <h2 id="res-title" className="font-display text-3xl font-extrabold">Your order: {accuracy}% exact</h2>
+      <h2 id="res-title" ref={resTitleRef} tabIndex={-1} className="font-display text-3xl font-extrabold outline-none">Your order: {accuracy}% exact</h2>
       {best !== null && <p className="text-white/60">Your best: {best}%</p>}
       <dl className="mt-4 grid grid-cols-3 gap-2">
         <div className="rounded-2xl bg-white/8 p-3">
@@ -341,7 +404,7 @@ function Results({ week, order, best, onAgain }: { week: Week; order: Record<Kit
           <dd className="font-display text-2xl font-bold">{eur(t.compostedEur)}</dd>
         </div>
         <div className="rounded-2xl bg-white/8 p-3">
-          <dt className="text-xs text-white/65">In the bin</dt>
+          <dt className="text-xs text-white/65">Wasted</dt>
           <dd className="font-display text-2xl font-bold text-tomato">{eur(t.wastedEur)}</dd>
         </div>
       </dl>

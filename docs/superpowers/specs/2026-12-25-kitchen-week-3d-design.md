@@ -7,8 +7,10 @@ Students run their school kitchen for one week, in 3D. Low-poly foods are shaped
 (three.js, already a dependency; no downloads) on a kitchen counter, next to an oven, a green
 compost bin and a grey bin with the bin camera.
 
-- **Monday:** a crate delivers this week's order (bananas, bread, apples, milk, carrots,
-  tomatoes). Bananas and bread are over-ordered, like a real kitchen ordering out of habit.
+- **Monday and Wednesday:** half of this week's order arrives each time (bananas, bread, apples,
+  milk, carrots, tomatoes), so the exact order lasts the week. Bananas and bread are over-ordered,
+  like a real kitchen ordering out of habit; tomatoes are under-ordered.
+- **After Thursday's lunch:** whatever is still on the counter is wasted (added after review).
 - **Monday–Thursday:** lunch eats each food's daily amount, oldest first. What's left stays on the
   counter and ages: fresh → getting old → spoiled, shown by colour (bananas brown, bread dry).
   Children drag a pile to the **oven** (cook it: banana bread, croutons, crumble, soup, pancakes),

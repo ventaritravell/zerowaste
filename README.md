@@ -19,7 +19,7 @@ Entered in **unihacks** (Waste and Recycling track), a high school hackathon ins
 Built during unihacks. A kitchen opens **Kids' game** in the top bar and gets a link and a QR code for its students: `/play/<kitchen>`.
 
 - **Their school's bin, month by month.** "We cut 12.7 kg of food waste in November", with one bar per month, worked out from the bin logs each time the page opens.
-- **Kitchen Week.** A 3D school kitchen, built in code with three.js (nothing to download). Monday's order arrives, and after each lunch the leftovers age on the counter: bananas brown, bread dries. Children drag them to the oven (banana bread, croutons, soup), the compost or the bin. On Friday they write next week's order, then see what Kitchen Zero would order: the exact amount the children ate. Each food comes with a fact and a tip for home.
+- **Kitchen Week.** A 3D school kitchen, built in code with three.js (nothing to download). The week's order arrives in two halves, on Monday and Wednesday. After each lunch the leftovers age on the counter: bananas brown, bread dries. Children drag them to the oven (banana bread, croutons, soup), the compost or the bin. On Friday they write next week's order, then see what Kitchen Zero would order: the exact amount the children ate. Each food comes with a fact and a tip for home.
 - **Nothing about the children.** No sign-in, no names, no cookies, no tracking. The best score stays on the child's own device.
 - **Demo:** [Sunflower Primary](https://zerowaste-beta.vercel.app/play/sunflower-primary), a made-up school with four months of simulated bin logs, reset every morning.
 

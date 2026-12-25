@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type * as THREE from "three";
-import type { KitchenFoodId, Stage, Station } from "@/domain/kitchenWeek";
+import { KITCHEN_FOODS, type KitchenFoodId, type Stage, type Station } from "@/domain/kitchenWeek";
 
 export type ScenePile = { id: number; foodId: KitchenFoodId; units: number; stage: Stage };
 
@@ -26,6 +26,7 @@ export function KitchenScene({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
+  const [failed, setFailed] = useState(false);
   const latest = useRef({ piles, selected, onSelect, onDrop });
   useEffect(() => {
     latest.current = { piles, selected, onSelect, onDrop };
@@ -34,12 +35,23 @@ export function KitchenScene({
   useEffect(() => {
     let disposed = false;
     let cleanup = () => {};
+    const fail = () => {
+      if (disposed) return;
+      api.current = null;
+      cleanup();
+      cleanup = () => {};
+      setFailed(true);
+    };
     (async () => {
-      const [R, { OrbitControls }] = await Promise.all([import("three"), import("three/examples/jsm/controls/OrbitControls.js")]);
-      if (disposed || !host.current) return;
-      const el = host.current;
-      cleanup = buildKitchen(R, OrbitControls, el, latest, (a) => (api.current = a));
-      api.current?.setPiles(latest.current.piles, latest.current.selected);
+      try {
+        const [R, { OrbitControls }] = await Promise.all([import("three"), import("three/examples/jsm/controls/OrbitControls.js")]);
+        if (disposed || !host.current) return;
+        cleanup = buildKitchen(R, OrbitControls, host.current, latest, (a) => (api.current = a), fail);
+        api.current?.setPiles(latest.current.piles, latest.current.selected);
+      } catch {
+        // no WebGL (blocked GPU, some managed Chromebooks) or a very old browser
+        fail();
+      }
     })();
     return () => {
       disposed = true;
@@ -52,13 +64,23 @@ export function KitchenScene({
     api.current?.setPiles(piles, selected);
   }, [piles, selected]);
 
+  if (failed) {
+    return (
+      <p className="rounded-2xl bg-white/8 p-4 text-sm text-white/80">
+        The 3D kitchen can&apos;t open on this device. You can play the whole week with the buttons below.
+      </p>
+    );
+  }
   return (
-    <div
-      ref={host}
-      role="img"
-      aria-label="A 3D school kitchen: today's leftover food on the counter, with an oven, a compost bin and a bin"
-      className="relative h-[17rem] w-full touch-none overflow-hidden rounded-2xl bg-[#dfe7f2] sm:h-[26rem]"
-    />
+    <>
+      <div
+        ref={host}
+        role="img"
+        aria-label="A 3D school kitchen: today's leftover food on the counter, with an oven, a compost bin and a bin"
+        className="relative h-[17rem] w-full touch-none overflow-hidden rounded-2xl bg-[#dfe7f2] sm:h-[26rem]"
+      />
+      <p className="px-1 text-xs text-white/60">Drag food onto the oven, the compost or the bin. Turn the kitchen by dragging the room.</p>
+    </>
   );
 }
 
@@ -81,11 +103,12 @@ const STATIONS: { id: Station; label: string; x: number; colour: string }[] = [
   { id: "bin", label: "Bin", x: 2.7, colour: "#9aa3b5" },
 ];
 const STATION_Z = 2.35;
+/** one place per food, in KITCHEN_FOODS order: back row, then front row */
 const SLOTS: [number, number][] = [
   [-2.5, -0.55], [0, -0.55], [2.5, -0.55],
   [-2.5, 0.6], [0, 0.6], [2.5, 0.6],
-  [-1.25, 0], [1.25, 0],
 ];
+const SLOT_OF = new Map(KITCHEN_FOODS.map((f, i) => [f.id, SLOTS[i % SLOTS.length]]));
 const FOOD_SCALE = 1.7;
 const COUNTER_TOP = 0.9;
 
@@ -95,6 +118,7 @@ function buildKitchen(
   el: HTMLDivElement,
   latest: Latest,
   ready: (api: Api) => void,
+  onLost: () => void,
 ): () => void {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new R.WebGLRenderer({ antialias: true, alpha: false });
@@ -138,7 +162,7 @@ function buildKitchen(
     x.receiveShadow = true;
     return x;
   };
-  function label(text: string, colour = "#0b0d12", bg = "rgba(255,255,255,0.92)") {
+  function label(text: string, colour = "#0b0d12", bg = "rgba(255,255,255,0.92)", keep = true) {
     const c = document.createElement("canvas");
     c.width = 512;
     c.height = 128;
@@ -147,7 +171,8 @@ function buildKitchen(
     const w = Math.min(500, x.measureText(text).width + 64);
     x.fillStyle = bg;
     x.beginPath();
-    x.roundRect((512 - w) / 2, 14, w, 100, 50);
+    if (typeof x.roundRect === "function") x.roundRect((512 - w) / 2, 14, w, 100, 50);
+    else x.rect((512 - w) / 2, 14, w, 100); // Safari before 16
     x.fill();
     x.fillStyle = colour;
     x.textAlign = "center";
@@ -155,9 +180,11 @@ function buildKitchen(
     x.fillText(text, 256, 66);
     const t = new R.CanvasTexture(c);
     t.colorSpace = R.SRGBColorSpace;
-    texs.push(t);
     const mat = new R.SpriteMaterial({ map: t, depthTest: false });
-    mats.push(mat);
+    if (keep) {
+      texs.push(t);
+      mats.push(mat);
+    }
     const s = new R.Sprite(mat);
     s.scale.set(1.9, 0.475, 1);
     s.renderOrder = 10;
@@ -319,7 +346,7 @@ function buildKitchen(
   // a small heap: up to 7 pieces, so a pile reads as "lots" without hundreds of meshes
   const HEAP: [number, number, number][] = [[0, 0, 0], [0.34, 0, 0.1], [-0.33, 0, 0.08], [0.05, 0, -0.32], [0.16, 0.2, 0.02], [-0.14, 0.2, -0.08], [0.02, 0.38, 0]];
 
-  type PileObj = { id: number; group: THREE.Group; home: THREE.Vector3; label: THREE.Sprite; key: string };
+  type PileObj = { id: number; group: THREE.Group; heap: THREE.Group; home: THREE.Vector3; label: THREE.Sprite; key: string };
   const pileObjs = new Map<number, PileObj>();
   const pileRoot = new R.Group();
   scene.add(pileRoot);
@@ -337,11 +364,15 @@ function buildKitchen(
 
   function setPiles(piles: ScenePile[], selected: number | null) {
     const seen = new Set<number>();
-    piles.forEach((p, i) => {
+    piles.forEach((p) => {
       seen.add(p.id);
       const key = `${p.foodId}:${p.stage}:${p.units}`;
-      const slot = SLOTS[i % SLOTS.length];
-      const home = new R.Vector3(slot[0], COUNTER_TOP, slot[1]);
+      // two piles of one food (Monday's leftovers and Wednesday's delivery) share its place, side by side
+      const same = piles.filter((q) => q.foodId === p.foodId);
+      const pair = same.length > 1;
+      const side = pair ? (same.indexOf(p) === 0 ? -0.62 : 0.62) : 0;
+      const slot = SLOT_OF.get(p.foodId) ?? [0, 0];
+      const home = new R.Vector3(slot[0] + side, COUNTER_TOP, slot[1]);
       let o = pileObjs.get(p.id);
       if (o && o.key !== key) {
         pileRoot.remove(o.group);
@@ -361,16 +392,18 @@ function buildKitchen(
           heap.add(pc);
         }
         const colour = p.stage === "fresh" ? "#0e8f4b" : p.stage === "old" ? "#a46a00" : "#f04e30";
-        const lbl = label(`${p.units} · ${p.stage === "old" ? "getting old" : p.stage}`, "#ffffff", colour);
-        lbl.scale.set(1.5, 0.375, 1);
+        const lbl = label(`${p.units} · ${p.stage === "old" ? "getting old" : p.stage}`, "#ffffff", colour, false);
         grp.add(lbl);
         grp.traverse((x) => (x.userData.pileId = p.id));
-        o = { id: p.id, group: grp, home, label: lbl, key };
+        o = { id: p.id, group: grp, heap, home, label: lbl, key };
         pileObjs.set(p.id, o);
         pileRoot.add(grp);
         grp.position.copy(home);
       }
       o.home.copy(home);
+      o.heap.scale.setScalar(FOOD_SCALE * (pair ? 0.7 : 1));
+      if (pair) o.label.scale.set(1.15, 0.29, 1);
+      else o.label.scale.set(1.5, 0.375, 1);
       // back row: label above the food; front row: label on the counter edge, below the food
       if (home.z < 0) o.label.position.set(0, 1.15, 0);
       else o.label.position.set(0, -0.05, 0.62);
@@ -385,7 +418,10 @@ function buildKitchen(
     }
     const sel = selected === null ? undefined : pileObjs.get(selected);
     selRing.visible = !!sel;
-    if (sel) selRing.position.set(sel.home.x, COUNTER_TOP + 0.01, sel.home.z);
+    if (sel) {
+      selRing.position.set(sel.home.x, COUNTER_TOP + 0.01, sel.home.z);
+      selRing.scale.setScalar(sel.heap.scale.x / FOOD_SCALE);
+    }
   }
 
   /* ---------- dragging ---------- */
@@ -393,7 +429,7 @@ function buildKitchen(
   const ndc = new R.Vector2();
   const dragPlane = new R.Plane(new R.Vector3(0, 1, 0), -1.3);
   const hit = new R.Vector3();
-  let dragging: { id: number; startX: number; startY: number; moved: boolean } | null = null;
+  let dragging: { id: number; pointerId: number; startX: number; startY: number; moved: boolean } | null = null;
   let hover: Station | null = null;
 
   const toNdc = (e: PointerEvent) => {
@@ -420,14 +456,16 @@ function buildKitchen(
   };
 
   function onDown(e: PointerEvent) {
+    if (dragging) return; // a second finger while one pile is held
     toNdc(e);
     const hits = ray.intersectObjects(pileRoot.children, true);
     const id = hits.find((h) => h.object.userData.pileId !== undefined)?.object.userData.pileId as number | undefined;
     if (id === undefined) return;
-    // grabbing food wins over turning the kitchen: the camera control never sees this press
+    // grabbing food wins over turning the kitchen: the camera control never sees this press.
+    // (Capture listeners at the target run first in Chrome 89+ and Safari 15+.)
     e.stopImmediatePropagation();
     e.preventDefault();
-    dragging = { id, startX: e.clientX, startY: e.clientY, moved: false };
+    dragging = { id, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
     controls.enabled = false;
     renderer.domElement.setPointerCapture(e.pointerId);
     renderer.domElement.style.cursor = "grabbing";
@@ -439,6 +477,7 @@ function buildKitchen(
       renderer.domElement.style.cursor = over ? "grab" : "";
       return;
     }
+    if (e.pointerId !== dragging.pointerId) return;
     if (!dragging.moved && Math.hypot(e.clientX - dragging.startX, e.clientY - dragging.startY) < 6) return;
     dragging.moved = true;
     toNdc(e);
@@ -448,32 +487,48 @@ function buildKitchen(
       setHover(nearest(hit));
     }
   }
-  function onUp(e: PointerEvent) {
-    if (!dragging) return;
+  /** ends the drag and puts the pile back; returns the drag and the station it was over */
+  function release(e: PointerEvent) {
+    if (!dragging || e.pointerId !== dragging.pointerId) return null;
     const d = dragging;
     dragging = null;
     controls.enabled = true;
     renderer.domElement.style.cursor = "";
     if (renderer.domElement.hasPointerCapture(e.pointerId)) renderer.domElement.releasePointerCapture(e.pointerId);
     const o = pileObjs.get(d.id);
+    if (o) o.group.position.copy(o.home);
     const target = hover;
     setHover(null);
+    return { d, target };
+  }
+  function onCancel(e: PointerEvent) {
+    release(e);
+  }
+  function onUp(e: PointerEvent) {
+    const done = release(e);
+    if (!done) return;
+    const { d, target } = done;
     if (!d.moved) {
       latest.current.onSelect(latest.current.selected === d.id ? null : d.id);
       return;
     }
-    if (o) o.group.position.copy(o.home);
     if (target) latest.current.onDrop(d.id, target);
   }
   const c = renderer.domElement;
   c.addEventListener("pointerdown", onDown, { capture: true });
   c.addEventListener("pointermove", onMove);
   c.addEventListener("pointerup", onUp);
-  c.addEventListener("pointercancel", onUp);
+  c.addEventListener("pointercancel", onCancel);
+  const lost = (e: Event) => {
+    e.preventDefault();
+    onLost();
+  };
+  c.addEventListener("webglcontextlost", lost);
 
   /* ---------- size and loop ---------- */
   const resize = () => {
     const w = el.clientWidth, h = el.clientHeight;
+    if (!w || !h) return;
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = `${w}px`;
     renderer.domElement.style.height = `${h}px`;
@@ -507,13 +562,15 @@ function buildKitchen(
     c.removeEventListener("pointerdown", onDown, { capture: true });
     c.removeEventListener("pointermove", onMove);
     c.removeEventListener("pointerup", onUp);
-    c.removeEventListener("pointercancel", onUp);
+    c.removeEventListener("pointercancel", onCancel);
+    c.removeEventListener("webglcontextlost", lost);
     controls.dispose();
     for (const o of pileObjs.values()) dropLabel(o);
     geos.forEach((x) => x.dispose());
     mats.forEach((x) => x.dispose());
     texs.forEach((x) => x.dispose());
     renderer.dispose();
+    renderer.forceContextLoss();
     c.remove();
   };
 }
