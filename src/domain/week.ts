@@ -52,3 +52,15 @@ export function dayStart(d: Date): Date {
   const wall = new Date(d.getTime() + madridOffsetMinutes(d) * 60_000);
   return fromMadridWallClock(new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate())));
 }
+
+/** The 1st of the month, 00:00 Europe/Madrid, of the month containing `d`. */
+export function monthStart(d: Date): Date {
+  const wall = new Date(d.getTime() + madridOffsetMinutes(d) * 60_000);
+  return fromMadridWallClock(new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), 1)));
+}
+
+/** Month start `offset` months away from the month containing `d`. */
+export function shiftMonth(d: Date, offset: number): Date {
+  const wall = new Date(d.getTime() + madridOffsetMinutes(d) * 60_000);
+  return fromMadridWallClock(new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth() + offset, 1)));
+}
