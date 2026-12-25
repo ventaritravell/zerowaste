@@ -14,11 +14,15 @@ import {
   nextDay,
   ORDER_DAY,
   orderAccuracy,
+  orderMonday,
+  PAST_WEEKS,
   placeOrder,
   SCHOOL_DAYS,
   serveLunch,
   stageOf,
+  weekAccuracy,
   weekTotals,
+  type Counts,
   type KitchenFoodId,
   type KitchenWeek as Week,
   type Outcome,
@@ -93,14 +97,16 @@ function subscribeFull(cb: () => void) {
 const isFull = () => !!document.fullscreenElement;
 const canFull = () => !!document.fullscreenEnabled;
 
-type Phase = "start" | "play" | "order" | "end";
+type Phase = "start" | "monday" | "play" | "order" | "end";
+const ZERO = () => Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, 0])) as Counts;
 type Toast = { id: number; text: string; tone: "good" | "bad" | "info" };
 
 export function KitchenWeek({ slug, school, board, demo }: { slug: string; school: string; board: BoardData; demo: boolean }) {
   const [phase, setPhase] = useState<Phase>("start");
   const [week, setWeek] = useState<Week>(newWeek);
   const [picks, setPicks] = useState<Partial<Record<KitchenFoodId, number>>>({});
-  const [order, setOrder] = useState<Record<KitchenFoodId, number>>(() => Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, f.monday])) as Record<KitchenFoodId, number>);
+  const [mondayDraft, setMondayDraft] = useState<Counts>(ZERO);
+  const [order, setOrder] = useState<Counts>(ZERO);
   const [notesOpen, setNotesOpen] = useState(false);
   const [noScene, setNoScene] = useState(false);
   const [boardView, setBoardView] = useState(false);
@@ -110,7 +116,7 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
   const scene = useRef<SceneApi | null>(null);
   const notesBtn = useRef<HTMLButtonElement>(null);
   const mainBtn = useRef<HTMLButtonElement>(null);
-  const bestKey = `kz-kitchen-best-v2-${slug}`;
+  const bestKey = `kz-kitchen-best-v3-${slug}`;
   const best = useSyncExternalStore(subscribeBest, () => readBest(bestKey), () => null);
   const full = useSyncExternalStore(subscribeFull, isFull, () => false);
   const fullOk = useSyncExternalStore(subscribeFull, canFull, () => false);
@@ -154,11 +160,21 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
   function start() {
     setWeek(newWeek());
     setPicks({});
-    setOrder(Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, f.monday])) as Record<KitchenFoodId, number>);
+    setMondayDraft(ZERO());
+    setOrder(ZERO());
     setLastOutcome(null);
+    setPhase("monday");
+  }
+
+  function sendMonday() {
+    const next = orderMonday(week, mondayDraft);
+    if (next === week) return;
+    setWeek(next);
+    setOrder({ ...next.mondayOrder! });
     setPhase("play");
+    scene.current?.view("room");
     announce("Monday morning");
-    say("The delivery is here! Look at the crates, then serve lunch.");
+    say("Your order is here! Look at the crates, then serve lunch.");
     requestAnimationFrame(() => mainBtn.current?.focus());
   }
 
@@ -222,7 +238,7 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
     setPicks({});
     if (next.day >= END_DAY) {
       announce("Friday!");
-      const score = next.order && next.suggested ? orderAccuracy(next.order, next.suggested) : 0;
+      const score = weekAccuracy(next);
       if (best === null || score > best) writeBest(bestKey, score);
       setTimeout(() => setPhase("end"), 1700);
       return;
@@ -277,7 +293,8 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
           : { label: `End ${dayName}`, run: endDay };
   }
 
-  const overlay = phase === "start" || phase === "order" || phase === "end";
+  const overlay = phase !== "play";
+  const before = phase === "start" || phase === "monday";
 
   return (
     <div className="kz-backdrop fixed inset-0 overflow-hidden text-ink select-none">
@@ -303,15 +320,15 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
             {SHORT_DAY.map((d, i) => (
               <li
                 key={d}
-                aria-current={phase !== "start" && i === week.day ? "step" : undefined}
-                className={`rounded-lg px-1.5 py-0.5 text-xs font-bold ${phase !== "start" && i === week.day ? "bg-[#ffd23b] text-ink" : i < week.day && phase !== "start" ? "bg-ink/10 text-ink/50 line-through" : "text-ink/60"}`}
+                aria-current={!before && i === week.day ? "step" : undefined}
+                className={`rounded-lg px-1.5 py-0.5 text-xs font-bold ${!before && i === week.day ? "bg-[#ffd23b] text-ink" : i < week.day && !before ? "bg-ink/10 text-ink/50 line-through" : "text-ink/60"}`}
               >
                 {d}
               </li>
             ))}
           </ol>
         </div>
-        {phase !== "start" && (
+        {!before && (
           <dl className="kz-sticker pointer-events-auto order-3 col-span-2 flex w-fit gap-3 rounded-2xl bg-white px-3 py-1.5 text-xs tabular-nums sm:order-none sm:text-sm short:text-xs">
             <div className="flex gap-1"><dt className="text-ink-soft">Saved</dt><dd className="font-bold text-basil">{eur(totals.savedEur)}</dd></div>
             <div className="flex gap-1"><dt className="text-ink-soft">Wasted</dt><dd className="font-bold text-tomato">{eur(totals.wastedEur)}</dd></div>
@@ -391,6 +408,7 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
       )}
 
       {phase === "start" && <StartCard school={school} board={board} best={best} onStart={start} />}
+      {phase === "monday" && <MondayOrder order={mondayDraft} setOrder={setMondayDraft} onSend={sendMonday} />}
       {phase === "order" && <OrderBoard week={week} order={order} setOrder={setOrder} onSend={sendOrder} onClose={() => setPhase("play")} />}
       {phase === "end" && <Results week={week} school={school} board={board} best={best} onAgain={start} />}
 
@@ -421,7 +439,7 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
 function Card({ children, label, wide = false }: { children: React.ReactNode; label: string; wide?: boolean }) {
   return (
     <div className="absolute inset-0 grid place-items-center overflow-y-auto bg-ink/35 p-3 sm:p-6">
-      <section role="dialog" aria-modal="true" aria-label={label} className={`kz-sticker kz-pop w-full rounded-3xl bg-[#fffaf0] p-5 sm:p-7 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
+      <section role="dialog" aria-modal="true" aria-label={label} className={`kz-sticker kz-pop w-full min-w-0 rounded-3xl bg-[#fffaf0] p-5 sm:p-7 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
         {children}
       </section>
     </div>
@@ -450,18 +468,19 @@ function StartCard({ school, board, best, onStart }: { school: string; board: Bo
       <h1 className="font-kids mt-1 text-5xl text-lime sm:text-6xl">Kitchen Week</h1>
       <p className="mt-2 text-lg">You run the school kitchen from Monday to Thursday. Feed every child, and waste nothing.</p>
       <ul className="mt-4 space-y-2 text-[0.95rem]">
+        <li className="flex gap-3"><span aria-hidden className="text-2xl">🔮</span><span><b>First</b> look at the last four weeks and predict how much food to order for Monday and Tuesday.</span></li>
         <li className="flex gap-3"><span aria-hidden className="text-2xl">🍽️</span><span><b>Every morning</b> pick which batch lunch uses first. Old food first, or it spoils.</span></li>
         <li className="flex gap-3"><span aria-hidden className="text-2xl">🍳</span><span><b>After lunch</b> drag leftovers to the oven, the compost or the bin. Or keep them for tomorrow.</span></li>
-        <li className="flex gap-3"><span aria-hidden className="text-2xl">📝</span><span><b>On Tuesday</b> order Wednesday&apos;s food. Too little and children go hungry. Too much ends in the bin.</span></li>
+        <li className="flex gap-3"><span aria-hidden className="text-2xl">📝</span><span><b>On Tuesday</b> order again, for Wednesday and Thursday. Too little and children go hungry. Too much ends in the bin.</span></li>
       </ul>
       <div className="mt-4 rounded-2xl bg-[#24453a] p-3 text-white">
         <p className="text-xs font-bold tracking-widest text-[#ffe278] uppercase">Our real kitchen bin</p>
         <p className="font-semibold">{board.headline}</p>
       </div>
       <button type="button" autoFocus onClick={onStart} className="kz-sticker kz-press font-kids mt-5 w-full rounded-full bg-lime py-4 text-3xl text-white hover:bg-[#2530e6] focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#ffd23b]">
-        Start Monday
+        Start the week
       </button>
-      {best !== null && <p className="mt-2 text-center text-sm text-ink-soft">Your best order: {best}% exact</p>}
+      {best !== null && <p className="mt-2 text-center text-sm text-ink-soft">Your best orders: {best}% exact</p>}
       <p className="mt-2 hidden text-center text-sm font-semibold text-lime portrait:max-sm:block">Tip: turn your phone sideways for a bigger kitchen.</p>
     </Card>
   );
@@ -524,8 +543,8 @@ function OrderBoard({
   onClose,
 }: {
   week: Week;
-  order: Record<KitchenFoodId, number>;
-  setOrder: (fn: (o: Record<KitchenFoodId, number>) => Record<KitchenFoodId, number>) => void;
+  order: Counts;
+  setOrder: (fn: (o: Counts) => Counts) => void;
   onSend: () => void;
   onClose: () => void;
 }) {
@@ -543,7 +562,7 @@ function OrderBoard({
               <th className="py-1 font-semibold">Food</th>
               <th className="py-1 text-right font-semibold">Eaten a day</th>
               <th className="py-1 pl-4 font-semibold">On the counter</th>
-              <th className="py-1 text-right font-semibold">Monday&apos;s order</th>
+              <th className="py-1 text-right font-semibold">You ordered Monday</th>
               <th className="py-1 text-center font-semibold">Order now</th>
             </tr>
           </thead>
@@ -561,7 +580,7 @@ function OrderBoard({
                 </td>
                 <td className="py-2 text-right text-base font-bold tabular-nums">{f.perDay}</td>
                 <td className="py-2 pl-4 text-ink-soft">{counterNote(week, f.id)}</td>
-                <td className="py-2 text-right tabular-nums text-ink-soft">{f.monday}</td>
+                <td className="py-2 text-right tabular-nums text-ink-soft">{week.mondayOrder?.[f.id] ?? 0}</td>
                 <td className="py-2">
                   <span className="flex items-center justify-center gap-1">
                     <button type="button" onClick={() => bump(f.id, -1)} aria-label={`One fewer ${f.units}`} className="kz-press size-9 rounded-full border-2 border-ink bg-white text-lg font-bold">−</button>
@@ -574,7 +593,7 @@ function OrderBoard({
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs text-ink-soft">Tip: Monday&apos;s order was guessed out of habit. Two days of lunch is &ldquo;eaten a day&rdquo; × 2.</p>
+      <p className="mt-2 text-xs text-ink-soft">Tip: two days of lunch is &ldquo;eaten a day&rdquo; × 2. Food still good on Wednesday counts too.</p>
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row">
         <button type="button" onClick={onClose} className="kz-sticker kz-press rounded-full bg-white px-6 py-3 font-semibold">Look at the kitchen</button>
         <button type="button" autoFocus onClick={onSend} className="kz-sticker kz-press font-kids flex-1 rounded-full bg-lime py-3 text-2xl text-white focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#ffd23b]">
@@ -585,13 +604,153 @@ function OrderBoard({
   );
 }
 
+/** One of the player's orders next to the exact amount. */
+function OrderCompare({ title, mine, exact }: { title: string; mine: Counts | null; exact: Counts | null }) {
+  if (!mine || !exact) return null;
+  return (
+    <div className="mt-3 rounded-2xl bg-white p-3">
+      <p className="font-semibold">
+        Your {title} order ({orderAccuracy(mine, exact)}% exact), and the exact amount Kitchen Zero orders:
+      </p>
+      <ul className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
+        {KITCHEN_FOODS.map((f) => (
+          <li key={f.id} className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1"><FoodIcon name={f.name} size={20} />{f.name}</span>
+            <span className="tabular-nums">
+              <span className={mine[f.id] === exact[f.id] ? "text-basil" : "text-tomato"}>{mine[f.id]}</span> · <b>{exact[f.id]}</b>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ---------- before Monday: predict the order from the last four weeks ---------- */
+function PastCell({ foodId, week }: { foodId: KitchenFoodId; week: number }) {
+  const x = PAST_WEEKS[week].find((y) => y.foodId === foodId)!;
+  return (
+    <>
+      <span className="text-base font-bold tabular-nums">{x.wanted}</span>
+      <span className={`block text-[0.7rem] font-semibold ${x.without ? "text-tomato" : x.leftOver ? "text-[#b26a00]" : "text-basil"}`}>
+        {x.without ? `${x.without} went without` : x.leftOver ? `${x.leftOver} left over` : "just right"}
+      </span>
+    </>
+  );
+}
+
+function OrderStepper({ id, value, setOrder, label }: { id: KitchenFoodId; value: number; setOrder: (fn: (o: Counts) => Counts) => void; label: string }) {
+  const f = foodOf(id);
+  const bump = (d: number) => setOrder((o) => ({ ...o, [id]: clampOrder(o[id] + d) }));
+  return (
+    <span className="flex items-center justify-center gap-1">
+      <button type="button" onClick={() => bump(-1)} aria-label={`One fewer ${f.units}`} className="kz-press size-9 rounded-full border-2 border-ink bg-white text-lg font-bold">−</button>
+      <OrderInput label={label} value={value} onChange={(v) => setOrder((o) => ({ ...o, [id]: v }))} />
+      <button type="button" onClick={() => bump(1)} aria-label={`One more ${f.units}`} className="kz-press size-9 rounded-full border-2 border-ink bg-white text-lg font-bold">+</button>
+    </span>
+  );
+}
+
+function MondayOrder({ order, setOrder, onSend }: { order: Counts; setOrder: (fn: (o: Counts) => Counts) => void; onSend: () => void }) {
+  const [hint, setHint] = useState(false);
+  const missing = KITCHEN_FOODS.filter((f) => !order[f.id]);
+  return (
+    <Card label="Monday's order" wide>
+      <p className="text-xs font-bold tracking-[0.2em] text-ink-soft uppercase">Sunday night · the order sheet</p>
+      <h2 className="font-kids text-4xl text-lime">Predict Monday&apos;s order</h2>
+      <p className="mt-1">
+        It arrives tomorrow morning and has to feed the children at <b>Monday and Tuesday</b> lunch. Here is what children wanted in the last four
+        weeks. The kitchen ordered the same amount every time, out of habit.
+      </p>
+      <ul className="mt-3 space-y-2 sm:hidden">
+        {KITCHEN_FOODS.map((f) => (
+          <li key={f.id} className="rounded-2xl border-2 border-ink/15 bg-white p-2.5">
+            <div className="flex items-center gap-2 font-semibold">
+              <FoodIcon name={f.name} size={28} />
+              {f.name}
+              <span className="ml-auto text-xs font-normal text-ink-soft">usual order {f.habit}</span>
+            </div>
+            <ol className="mt-1.5 grid grid-cols-4 gap-1 text-center leading-tight" aria-label={`${f.name}: children who wanted it, weeks 1 to 4`}>
+              {PAST_WEEKS.map((_, w) => (
+                <li key={w} className="rounded-xl bg-ink/5 px-0.5 py-1">
+                  <span className="block text-[0.65rem] text-ink-soft">Week {w + 1}</span>
+                  <PastCell foodId={f.id} week={w} />
+                </li>
+              ))}
+            </ol>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">Your order</span>
+              <OrderStepper id={f.id} value={order[f.id]} setOrder={setOrder} label={`${f.name} to order for Monday`} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 hidden overflow-x-auto sm:block">
+        <table className="w-full min-w-[38rem] text-sm">
+          <caption className="sr-only">Children who wanted each food at Monday and Tuesday lunch, in the last four weeks</caption>
+          <thead>
+            <tr className="text-left text-ink-soft">
+              <th className="py-1 font-semibold">Food</th>
+              {PAST_WEEKS.map((_, w) => (
+                <th key={w} className="py-1 text-center font-semibold">Week {w + 1}</th>
+              ))}
+              <th className="py-1 text-right font-semibold">Usual order</th>
+              <th className="py-1 text-center font-semibold">Your order</th>
+            </tr>
+          </thead>
+          <tbody>
+            {KITCHEN_FOODS.map((f) => (
+              <tr key={f.id} className="border-t-2 border-ink/10">
+                <td className="py-2">
+                  <span className="flex items-center gap-2 font-semibold"><FoodIcon name={f.name} size={32} />{f.name}</span>
+                </td>
+                {PAST_WEEKS.map((_, w) => (
+                  <td key={w} className="py-2 text-center leading-tight">
+                    <PastCell foodId={f.id} week={w} />
+                  </td>
+                ))}
+                <td className="py-2 text-right tabular-nums text-ink-soft">{f.habit}</td>
+                <td className="py-2">
+                  <OrderStepper id={f.id} value={order[f.id]} setOrder={setOrder} label={`${f.name} to order for Monday`} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-2 text-sm">
+        {hint ? (
+          <p className="rounded-2xl bg-[#fff4c2] p-2.5">
+            <b>Hint:</b> some weeks more children want it, some weeks fewer. Add up the four weeks and divide by 4: that&apos;s your best guess.
+          </p>
+        ) : (
+          <button type="button" onClick={() => setHint(true)} className="kz-press rounded-full border-2 border-ink bg-white px-3 py-1 font-semibold">💡 Need a hint?</button>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onSend}
+        disabled={missing.length > 0}
+        className="kz-sticker kz-press font-kids mt-4 w-full rounded-full bg-lime py-3 text-2xl text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#ffd23b]"
+      >
+        Send Monday&apos;s order
+      </button>
+      {missing.length > 0 && (
+        <p className="mt-2 text-center text-sm text-ink-soft" aria-live="polite">
+          Still to fill in: {missing.map((f) => f.name.toLowerCase()).join(", ")}.
+        </p>
+      )}
+    </Card>
+  );
+}
+
 /* ---------- Friday ---------- */
 function Results({ week, school, board, best, onAgain }: { week: Week; school: string; board: BoardData; best: number | null; onAgain: () => void }) {
   const t = weekTotals(week);
-  const accuracy = week.order && week.suggested ? orderAccuracy(week.order, week.suggested) : 0;
+  const accuracy = weekAccuracy(week);
   const picks = week.batchPicks;
   const stars = [
-    { ok: accuracy >= 90, text: `Order ${accuracy}% exact` },
+    { ok: accuracy >= 90, text: `Orders ${accuracy}% exact` },
     { ok: picks.total === 0 || picks.good === picks.total, text: `Oldest food first: ${picks.good} of ${picks.total}` },
     { ok: t.withoutLunch === 0 && t.wastedEur <= 3, text: t.withoutLunch ? `${t.withoutLunch} children went without` : `${eur(t.wastedEur)} wasted` },
   ];
@@ -621,24 +780,8 @@ function Results({ week, school, board, best, onAgain }: { week: Week; school: s
         <div className="rounded-2xl bg-white p-2"><dt className="text-xs text-ink-soft">Composted</dt><dd className="font-kids text-2xl">{eur(t.compostedEur)}</dd></div>
         <div className="rounded-2xl bg-white p-2"><dt className="text-xs text-ink-soft">Wasted</dt><dd className="font-kids text-2xl text-tomato">{eur(t.wastedEur)}</dd></div>
       </dl>
-      {week.order && week.suggested && (
-        <div className="mt-3 rounded-2xl bg-white p-3">
-          <p className="font-semibold">Your Wednesday order, and the exact amount Kitchen Zero orders:</p>
-          <ul className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
-            {KITCHEN_FOODS.map((f) => {
-              const mine = week.order![f.id], exact = week.suggested![f.id];
-              return (
-                <li key={f.id} className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1"><FoodIcon name={f.name} size={20} />{f.name}</span>
-                  <span className="tabular-nums">
-                    <span className={mine === exact ? "text-basil" : "text-tomato"}>{mine}</span> · <b>{exact}</b>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      <OrderCompare title="Monday" mine={week.mondayOrder} exact={week.mondaySuggested} />
+      <OrderCompare title="Wednesday" mine={week.order} exact={week.suggested} />
       <div className="mt-3 rounded-2xl bg-[#24453a] p-4 text-white">
         <p className="text-xs font-bold tracking-widest text-[#ffe278] uppercase">And in real life · {school}</p>
         <p className="mb-2 font-semibold">{board.headline}</p>
@@ -655,7 +798,7 @@ function Results({ week, school, board, best, onAgain }: { week: Week; school: s
       <button type="button" autoFocus onClick={onAgain} className="kz-sticker kz-press font-kids mt-4 w-full rounded-full bg-lime py-4 text-3xl text-white focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#ffd23b]">
         Play another week
       </button>
-      {best !== null && <p className="mt-2 text-center text-sm text-ink-soft">Your best order: {best}% exact</p>}
+      {best !== null && <p className="mt-2 text-center text-sm text-ink-soft">Your best orders: {best}% exact</p>}
     </Card>
   );
 }
@@ -721,7 +864,7 @@ function Notes({
       <div className="space-y-4 overflow-y-auto p-4">
         {pinned && <p className="rounded-2xl bg-white p-3 text-sm">The 3D kitchen can&apos;t open on this device. You can play the whole week from here.</p>}
 
-        {phase !== "start" && phase !== "end" && (
+        {phase !== "start" && phase !== "monday" && phase !== "end" && (
           <section aria-label="On the counter">
             <h3 className="font-kids text-lg">On the counter · {SCHOOL_DAYS[Math.min(week.day, 3)]} {week.served ? "after lunch" : "morning"}</h3>
             {week.piles.length === 0 ? (
@@ -799,7 +942,8 @@ function Notes({
             <li>Morning: when a food has two batches, tap the one lunch should use first. Old food first!</li>
             <li>After lunch: drag food that&apos;s getting old to the oven, spoiled food to the compost. Fresh food can wait.</li>
             <li>Spoiled food left out at night goes in the bin by itself. Food left on Friday is wasted.</li>
-            <li>Tuesday: order Wednesday&apos;s food, enough for two lunches.</li>
+            <li>Before Monday: predict the order from the last four weeks, enough for two lunches.</li>
+            <li>Tuesday: order Wednesday&apos;s food, enough for two more lunches.</li>
             <li>Drag the room to look around. Tap the chalkboard to see our school&apos;s bin.</li>
           </ul>
         </section>

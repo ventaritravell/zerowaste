@@ -1,7 +1,8 @@
 /**
  * "Kitchen Week": a school kitchen's week, for the students' game.
  *
- * Monday morning, the kitchen's habit order arrives. Each day the player serves lunch: when a food
+ * Before Monday, the player reads the last four weeks (what the kitchen ordered, what the children
+ * ate) and writes Monday's order, which has to last until Tuesday's lunch. Each day the player serves lunch: when a food
  * has two batches they choose which one the cooks use (oldest first saves it). After lunch the
  * leftovers age on the counter until the player cooks them, composts them, bins them or keeps them
  * for tomorrow. On Tuesday the player writes Wednesday's order; it arrives Wednesday morning and has
@@ -25,21 +26,44 @@ export type KitchenFood = {
   freshDays: number;
   /** days it's then getting old, before it spoils */
   oldDays: number;
-  /** Monday's delivery, ordered out of habit, for Monday and Tuesday */
-  monday: number;
+  /** what the kitchen has been ordering every Monday, out of habit, for Monday and Tuesday */
+  habit: number;
   /** what the kitchen cooks it into when it's getting old */
   recipe: string;
 };
 
-/** Bananas, bread, apples and carrots are over-ordered on Monday; tomatoes are under-ordered. */
+/** Out of habit, bananas, bread, apples and carrots are over-ordered; tomatoes are under-ordered. */
 export const KITCHEN_FOODS: KitchenFood[] = [
-  { id: "banana", name: "Bananas", units: "bananas", unitEur: 0.25, perDay: 6, freshDays: 1, oldDays: 1, monday: 20, recipe: "banana bread" },
-  { id: "bread", name: "Bread", units: "loaves", unitEur: 1.5, perDay: 5, freshDays: 1, oldDays: 1, monday: 14, recipe: "toast and croutons" },
-  { id: "apple", name: "Apples", units: "apples", unitEur: 0.3, perDay: 8, freshDays: 2, oldDays: 1, monday: 24, recipe: "apple crumble" },
-  { id: "milk", name: "Milk", units: "cartons", unitEur: 1, perDay: 6, freshDays: 2, oldDays: 1, monday: 16, recipe: "pancakes" },
-  { id: "carrot", name: "Carrots", units: "carrots", unitEur: 0.15, perDay: 10, freshDays: 3, oldDays: 1, monday: 30, recipe: "carrot soup" },
-  { id: "tomato", name: "Tomatoes", units: "tomatoes", unitEur: 0.3, perDay: 6, freshDays: 2, oldDays: 1, monday: 10, recipe: "tomato sauce" },
+  { id: "banana", name: "Bananas", units: "bananas", unitEur: 0.25, perDay: 6, freshDays: 1, oldDays: 1, habit: 20, recipe: "banana bread" },
+  { id: "bread", name: "Bread", units: "loaves", unitEur: 1.5, perDay: 5, freshDays: 1, oldDays: 1, habit: 14, recipe: "toast and croutons" },
+  { id: "apple", name: "Apples", units: "apples", unitEur: 0.3, perDay: 8, freshDays: 2, oldDays: 1, habit: 24, recipe: "apple crumble" },
+  { id: "milk", name: "Milk", units: "cartons", unitEur: 1, perDay: 6, freshDays: 2, oldDays: 1, habit: 16, recipe: "pancakes" },
+  { id: "carrot", name: "Carrots", units: "carrots", unitEur: 0.15, perDay: 10, freshDays: 3, oldDays: 1, habit: 30, recipe: "carrot soup" },
+  { id: "tomato", name: "Tomatoes", units: "tomatoes", unitEur: 0.3, perDay: 6, freshDays: 2, oldDays: 1, habit: 10, recipe: "tomato sauce" },
 ];
+
+/**
+ * The last four weeks: how many children wanted each food at Monday and Tuesday lunch. The numbers
+ * wobble from week to week, but on average it's two days of `perDay`, which is what this week's
+ * children eat. The kitchen ordered `habit` every week.
+ */
+const WOBBLE: Record<KitchenFoodId, number[]> = {
+  banana: [1, -1, 0, 0],
+  bread: [0, 1, -1, 0],
+  apple: [2, -1, 0, -1],
+  milk: [-1, 0, 1, 0],
+  carrot: [1, 1, -2, 0],
+  tomato: [0, 1, 0, -1],
+};
+export type PastWeek = { foodId: KitchenFoodId; ordered: number; wanted: number; eaten: number; leftOver: number; without: number };
+export const PAST_WEEKS: PastWeek[][] = [0, 1, 2, 3].map((w) =>
+  KITCHEN_FOODS.map((f) => {
+    const wanted = f.perDay * 2 + WOBBLE[f.id][w];
+    const ordered = f.habit;
+    const eaten = Math.min(ordered, wanted);
+    return { foodId: f.id, ordered, wanted, eaten, leftOver: ordered - eaten, without: wanted - eaten };
+  }),
+);
 
 export const SCHOOL_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday"] as const;
 /** Tuesday: the player writes Wednesday's order */
@@ -77,6 +101,9 @@ export type KitchenWeek = {
   /** children who wanted it at lunch but it had run out (or only spoiled food was left) */
   ranOut: Counts;
   outcomes: Outcome[];
+  /** the player's Monday order (null until it's written), and what Kitchen Zero would have ordered */
+  mondayOrder: Counts | null;
+  mondaySuggested: Counts | null;
   /** the player's Wednesday order, and what Kitchen Zero would have ordered */
   order: Counts | null;
   suggested: Counts | null;
@@ -96,26 +123,41 @@ export function stageOf(food: KitchenFood, age: number): Stage {
 }
 const edible = (p: Pile) => stageOf(foodOf(p.foodId), p.age) !== "spoiled";
 
+/** Sunday: an empty kitchen, waiting for Monday's order. */
 export function newWeek(): KitchenWeek {
-  const piles = KITCHEN_FOODS.map((f, i) => ({ id: i + 1, foodId: f.id, units: f.monday, age: 0, batch: 0 }));
   return {
     day: 0,
     served: false,
-    piles,
-    delivered: counts((f) => f.monday),
+    piles: [],
+    delivered: counts(() => 0),
     eaten: counts(() => 0),
     ranOut: counts(() => 0),
     outcomes: [],
+    mondayOrder: null,
+    mondaySuggested: null,
     order: null,
     suggested: null,
     batchPicks: { good: 0, total: 0 },
-    nextId: piles.length + 1,
+    nextId: 1,
   };
+}
+
+/** Kitchen Zero's Monday order: two days of lunch, from an empty kitchen. */
+export const suggestMonday = (): Counts => counts((f) => smallestDelivery(f, [], 0, DELIVERY_DAY));
+
+/** The player's Monday order arrives on Monday morning, before lunch. */
+export function orderMonday(s: KitchenWeek, order: Order): KitchenWeek {
+  if (s.day !== 0 || s.mondayOrder || s.served) return s;
+  const mondayOrder = counts((f) => clampOrder(order[f.id] ?? 0));
+  let nextId = s.nextId;
+  const piles: Pile[] = [];
+  for (const f of KITCHEN_FOODS) if (mondayOrder[f.id] > 0) piles.push({ id: nextId++, foodId: f.id, units: mondayOrder[f.id], age: 0, batch: 0 });
+  return { ...s, piles, nextId, delivered: { ...mondayOrder }, mondayOrder, mondaySuggested: suggestMonday() };
 }
 
 /** Foods with two good batches this morning: the player chooses which one lunch uses first. */
 export function choicesNeeded(s: KitchenWeek): KitchenFoodId[] {
-  if (s.served || s.day >= END_DAY) return [];
+  if (s.served || s.day >= END_DAY || !s.mondayOrder) return [];
   return KITCHEN_FOODS.filter((f) => s.piles.filter((p) => p.foodId === f.id && edible(p)).length > 1).map((f) => f.id);
 }
 
@@ -133,7 +175,7 @@ function eat(food: KitchenFood, piles: Pile[], first: Pile | undefined) {
 
 /** Lunch: each food's daily amount is served, from the chosen batch first (by default the oldest). */
 export function serveLunch(s: KitchenWeek, picks: Partial<Record<KitchenFoodId, number>>): KitchenWeek {
-  if (s.served || s.day >= END_DAY) return s;
+  if (s.served || s.day >= END_DAY || !s.mondayOrder) return s;
   const piles = s.piles.map((p) => ({ ...p }));
   const eaten = { ...s.eaten };
   const ranOut = { ...s.ranOut };
@@ -185,20 +227,22 @@ const overnight = (piles: Pile[]) => piles.filter(edible).map((p) => ({ ...p, ag
  * counter now and served oldest first, feeds every child on Wednesday and Thursday.
  */
 export function suggestOrder(s: KitchenWeek): Counts {
-  return counts((f) => {
-    const stock = s.piles.filter((p) => p.foodId === f.id);
-    for (let w = 0; w <= MAX_ORDER; w++) {
-      let piles = overnight(stock);
-      if (w > 0) piles.push({ id: -1, foodId: f.id, units: w, age: 0, batch: DELIVERY_DAY });
-      let short = 0;
-      for (let day = DELIVERY_DAY; day < END_DAY; day++) {
-        if (day > DELIVERY_DAY) piles = overnight(piles);
-        short += eat(f, piles, undefined).short;
-      }
-      if (short === 0) return w;
+  return counts((f) => smallestDelivery(f, overnight(s.piles.filter((p) => p.foodId === f.id)), DELIVERY_DAY, END_DAY));
+}
+
+/** The smallest delivery on `from` that, with `stock` (as it is that morning), feeds every child until `to`. */
+function smallestDelivery(f: KitchenFood, stock: Pile[], from: number, to: number): number {
+  for (let w = 0; w <= MAX_ORDER; w++) {
+    let piles = stock.map((p) => ({ ...p }));
+    if (w > 0) piles.push({ id: -1, foodId: f.id, units: w, age: 0, batch: from });
+    let short = 0;
+    for (let day = from; day < to; day++) {
+      if (day > from) piles = overnight(piles);
+      short += eat(f, piles, undefined).short;
     }
-    return MAX_ORDER;
-  });
+    if (short === 0) return w;
+  }
+  return MAX_ORDER;
 }
 
 /** Tuesday after lunch: the player's order for Wednesday. */
@@ -244,6 +288,15 @@ export function orderAccuracy(order: Order, suggested: Order): number {
     return Math.max(0, 1 - Math.abs((order[f.id] ?? 0) - want) / Math.max(want, f.perDay));
   });
   return Math.round((parts.reduce((a, b) => a + b, 0) / parts.length) * 100);
+}
+
+/** Both orders together: how close they were to Kitchen Zero's, 0–100. */
+export function weekAccuracy(s: KitchenWeek): number {
+  const parts = [
+    s.mondayOrder && s.mondaySuggested ? orderAccuracy(s.mondayOrder, s.mondaySuggested) : null,
+    s.order && s.suggested ? orderAccuracy(s.order, s.suggested) : null,
+  ].filter((n): n is number => n !== null);
+  return parts.length ? Math.round(parts.reduce((a, b) => a + b, 0) / parts.length) : 0;
 }
 
 export function weekTotals(s: KitchenWeek) {

@@ -8,10 +8,14 @@ import {
   newWeek,
   nextDay,
   orderAccuracy,
+  orderMonday,
+  PAST_WEEKS,
   placeOrder,
   serveLunch,
   stageOf,
+  suggestMonday,
   suggestOrder,
+  weekAccuracy,
   weekTotals,
   type KitchenFoodId,
   type KitchenWeek,
@@ -19,11 +23,14 @@ import {
 
 const pilesOf = (s: KitchenWeek, id: KitchenFoodId) => s.piles.filter((p) => p.foodId === id);
 const pileOf = (s: KitchenWeek, id: KitchenFoodId) => pilesOf(s, id)[0];
+/** The order the kitchen has always placed out of habit. */
+const HABIT = Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, f.habit]));
+const habitWeek = () => orderMonday(newWeek(), HABIT);
 const SUGGESTED = { banana: 12, bread: 10, apple: 8, milk: 8, carrot: 10, tomato: 12 };
 
 /** Plays to the given day's morning, serving lunch with the default (oldest first) and ordering `order` on Tuesday. */
 function playTo(day: number, order: Partial<Record<KitchenFoodId, number>> = SUGGESTED) {
-  let s = newWeek();
+  let s = habitWeek();
   while (s.day < day) {
     s = serveLunch(s, {});
     if (s.day === 1) s = placeOrder(s, order);
@@ -39,12 +46,51 @@ describe("kitchen week", () => {
     for (const f of KITCHEN_FOODS) expect(facts.has(f.id), f.id).toBe(true);
   });
 
-  it("starts on Monday morning with the habit delivery, lunch not served", () => {
+  it("starts with an empty kitchen: no lunch until Monday's order is written", () => {
     const s = newWeek();
-    expect(s).toMatchObject({ day: 0, served: false });
+    expect(s).toMatchObject({ day: 0, served: false, piles: [], mondayOrder: null });
+    expect(serveLunch(s, {})).toBe(s);
+    expect(nextDay(s)).toBe(s);
+    expect(newWeek()).toEqual(s);
+  });
+
+  it("delivers Monday's order before lunch, once", () => {
+    const s = habitWeek();
     expect(pileOf(s, "banana")).toMatchObject({ units: 20, age: 0, batch: 0 });
     expect(s.delivered.banana).toBe(20);
-    expect(newWeek()).toEqual(s);
+    expect(s.mondaySuggested).toEqual(suggestMonday());
+    expect(orderMonday(s, { banana: 99 })).toBe(s);
+    expect(pilesOf(orderMonday(newWeek(), { ...HABIT, milk: 0 }), "milk")).toEqual([]);
+  });
+
+  it("past weeks wobble, but on average the children wanted exactly Kitchen Zero's Monday order", () => {
+    expect(PAST_WEEKS).toHaveLength(4);
+    const exact = suggestMonday();
+    expect(exact).toEqual({ banana: 12, bread: 10, apple: 16, milk: 12, carrot: 20, tomato: 12 });
+    for (const f of KITCHEN_FOODS) {
+      const wanted = PAST_WEEKS.map((w) => w.find((x) => x.foodId === f.id)!.wanted);
+      expect(wanted.reduce((a, b) => a + b, 0) / 4, f.id).toBe(exact[f.id]);
+      expect(new Set(wanted).size, f.id).toBeGreaterThan(1);
+    }
+    const tomato = PAST_WEEKS[1].find((x) => x.foodId === "tomato")!;
+    expect(tomato).toMatchObject({ ordered: 10, wanted: 13, eaten: 10, leftOver: 0, without: 3 });
+  });
+
+  it("an exact Monday order feeds everyone and leaves nothing by Tuesday night", () => {
+    let s = orderMonday(newWeek(), suggestMonday());
+    s = serveLunch(nextDay(serveLunch(s, {})), {});
+    expect(weekTotals(s).withoutLunch).toBe(0);
+    expect(s.piles).toEqual([]);
+    expect(suggestOrder(s)).toEqual(suggestMonday());
+  });
+
+  it("scores both orders together", () => {
+    let s = orderMonday(newWeek(), suggestMonday());
+    expect(weekAccuracy(s)).toBe(100);
+    s = serveLunch(nextDay(serveLunch(s, {})), {});
+    s = placeOrder(s, { ...suggestOrder(s), banana: 24 });
+    expect(weekAccuracy(s)).toBe(92);
+    expect(weekAccuracy(habitWeek())).toBe(orderAccuracy(HABIT, suggestMonday()));
   });
 
   it("knows when each food turns", () => {
@@ -54,7 +100,7 @@ describe("kitchen week", () => {
   });
 
   it("serves each food's daily amount once", () => {
-    const s = newWeek();
+    const s = habitWeek();
     const t = serveLunch(s, {});
     expect(t.served).toBe(true);
     expect(pileOf(t, "banana").units).toBe(14);
@@ -63,19 +109,19 @@ describe("kitchen week", () => {
   });
 
   it("cooking good food before lunch leaves the children short", () => {
-    const s = newWeek();
+    const s = habitWeek();
     const t = serveLunch(handle(s, pileOf(s, "banana").id, "cook"), {});
     expect(t.ranOut.banana).toBe(6);
   });
 
   it("runs out of tomatoes on Tuesday: the habit order was too small", () => {
-    const s = serveLunch(nextDay(serveLunch(newWeek(), {})), {});
+    const s = serveLunch(nextDay(serveLunch(habitWeek(), {})), {});
     expect(s.ranOut.tomato).toBe(2);
     expect(pilesOf(s, "tomato")).toEqual([]);
   });
 
   it("cooks food that is getting old: saved", () => {
-    const s = serveLunch(nextDay(serveLunch(newWeek(), {})), {});
+    const s = serveLunch(nextDay(serveLunch(habitWeek(), {})), {});
     const p = pileOf(s, "banana");
     expect(p).toMatchObject({ age: 1, units: 8 });
     const t = handle(s, p.id, "cook");
@@ -84,7 +130,7 @@ describe("kitchen week", () => {
   });
 
   it("the day only ends after lunch, and Tuesday only after the order", () => {
-    const mon = newWeek();
+    const mon = habitWeek();
     expect(nextDay(mon)).toBe(mon);
     const tue = serveLunch(nextDay(serveLunch(mon, {})), {});
     expect(nextDay(tue)).toBe(tue);
@@ -92,7 +138,7 @@ describe("kitchen week", () => {
   });
 
   it("works out the exact Wednesday order from what is left on the counter", () => {
-    const tue = serveLunch(nextDay(serveLunch(newWeek(), {})), {});
+    const tue = serveLunch(nextDay(serveLunch(habitWeek(), {})), {});
     // bananas and bread spoil by Wednesday, so they don't count; apples, milk and carrots still do
     expect(suggestOrder(tue)).toEqual(SUGGESTED);
     const placed = placeOrder(tue, { ...SUGGESTED, banana: 20 });
@@ -158,7 +204,7 @@ describe("kitchen week", () => {
   });
 
   it("adds up the week", () => {
-    let s = serveLunch(nextDay(serveLunch(newWeek(), {})), {});
+    let s = serveLunch(nextDay(serveLunch(habitWeek(), {})), {});
     s = handle(s, pileOf(s, "banana").id, "cook");
     s = handle(s, pileOf(s, "bread").id, "bin");
     expect(weekTotals(s)).toEqual({ savedEur: 2, wastedEur: 6, compostedEur: 0, withoutLunch: 2 });
