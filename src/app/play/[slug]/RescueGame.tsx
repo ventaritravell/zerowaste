@@ -31,6 +31,26 @@ const RESULT_TEXT = {
 
 type Phase = "start" | "play" | "end";
 
+function readBest(key: string): number | null {
+  try {
+    const v = window.localStorage.getItem(key);
+    const n = v === null ? NaN : Number(v);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null; // storage blocked (school-managed device, strict privacy settings)
+  }
+}
+
+function writeBest(key: string, score: number) {
+  try {
+    window.localStorage.setItem(key, String(score));
+  } catch {
+    /* storage blocked: the best score just isn't kept */
+  }
+}
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function RescueGame({ slug }: { slug: string }) {
   const [phase, setPhase] = useState<Phase>("start");
   const [game, setGame] = useState<GameState>(() => newGame(1));
@@ -40,18 +60,22 @@ export function RescueGame({ slug }: { slug: string }) {
   const bestKey = `kz-play-best-${slug}`;
 
   useEffect(() => {
-    const v = window.localStorage.getItem(bestKey);
-    if (v !== null) setBest(Number(v));
+    setBest(readBest(bestKey));
   }, [bestKey]);
 
   // the clock: one tick per animation frame, capped so a hidden tab doesn't jump ahead
   useEffect(() => {
     if (phase !== "play") return;
     let last = performance.now();
+    let acc = 0;
     let raf = requestAnimationFrame(function frame(now) {
-      const dt = Math.min(250, now - last);
+      acc += Math.min(250, now - last);
       last = now;
-      setGame((g) => tick(g, dt));
+      if (acc >= 100) {
+        const dt = acc;
+        acc = 0;
+        setGame((g) => tick(g, dt));
+      }
       raf = requestAnimationFrame(frame);
     });
     return () => cancelAnimationFrame(raf);
@@ -63,10 +87,22 @@ export function RescueGame({ slug }: { slug: string }) {
       setSelected(null);
       if (best === null || game.score > best) {
         setBest(game.score);
-        window.localStorage.setItem(bestKey, String(game.score));
+        writeBest(bestKey, game.score);
       }
     }
   }, [phase, game.over, game.score, best, bestKey]);
+
+  // keyboard players keep their place: if focus fell off a food that's gone, move it to the next food
+  const shelfRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (phase !== "play") return;
+    const shelf = shelfRef.current;
+    if (!shelf) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && document.contains(active)) return;
+    const next = shelf.querySelector<HTMLButtonElement>("button");
+    (next ?? shelf).focus({ preventScroll: true });
+  }, [game.items, phase]);
 
   // drop the selection when that food is gone
   useEffect(() => {
@@ -75,17 +111,21 @@ export function RescueGame({ slug }: { slug: string }) {
 
   // a fact card for each food the player handles (not for food that went in the bin by itself)
   const shown = useRef(0);
+  const outcomeCount = game.outcomes.length;
   useEffect(() => {
-    const n = game.outcomes.length;
-    if (n < shown.current) shown.current = 0; // a new game
-    if (n === shown.current) return;
-    shown.current = n;
-    const out = game.outcomes[n - 1];
-    if (out.action === "binned") return;
-    setToast((t) => ({ foodId: out.foodId, text: RESULT_TEXT[out.result], n: (t?.n ?? 0) + 1 }));
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
-  }, [game.outcomes]);
+    if (outcomeCount < shown.current) shown.current = 0; // a new game
+    const fresh = game.outcomes.slice(shown.current);
+    shown.current = outcomeCount;
+    const mine = fresh.filter((o) => o.action !== "binned").pop();
+    if (mine) setToast((t) => ({ foodId: mine.foodId, text: RESULT_TEXT[mine.result], n: (t?.n ?? 0) + 1 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when an outcome is added, not on every tick
+  }, [outcomeCount]);
+  const toastN = toast?.n;
+  useEffect(() => {
+    if (toastN === undefined) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toastN]);
 
   const doAction = useCallback((key: number | null, action: GameAction) => {
     if (key === null) return;
@@ -97,6 +137,7 @@ export function RescueGame({ slug }: { slug: string }) {
   useEffect(() => {
     if (phase !== "play") return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const n = Number(e.key);
       if (n >= 1 && n <= 4) doAction(selected, ACTIONS[n - 1].id);
     };
@@ -106,7 +147,7 @@ export function RescueGame({ slug }: { slug: string }) {
 
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (phase === "play") sectionRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (phase === "play") sectionRef.current?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
   }, [phase]);
 
   function start() {
@@ -147,12 +188,12 @@ export function RescueGame({ slug }: { slug: string }) {
   return (
     <section ref={sectionRef} aria-label="Rescue the Food" className="scroll-mt-2 rounded-3xl bg-ink p-4 text-white sm:p-6">
       <div className="flex items-center justify-between font-display text-lg font-bold tabular-nums">
-        <span aria-label={`${secondsLeft} seconds left`}>⏱ {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}</span>
+        <span role="timer" aria-label={`${secondsLeft} seconds left`}>⏱ {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}</span>
         <span>{game.score} points</span>
       </div>
 
       <div className="mt-3 rounded-2xl bg-[#dfe7f2] p-3 text-ink">
-        <ul className="grid min-h-[17rem] grid-cols-2 content-start gap-3">
+        <ul ref={shelfRef} tabIndex={-1} aria-label="Food on the shelf" className="grid min-h-[17rem] grid-cols-2 content-start gap-3 outline-none">
           {game.items.map((i) => {
             const f = food(i.foodId);
             const stage = stageOf(i.age);
@@ -164,7 +205,10 @@ export function RescueGame({ slug }: { slug: string }) {
                 <button
                   type="button"
                   draggable
-                  onDragStart={(e) => e.dataTransfer.setData("text/plain", String(i.key))}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("text/plain", String(i.key));
+                    setSelected(i.key);
+                  }}
                   onClick={() => setSelected(isSel ? null : i.key)}
                   aria-pressed={isSel}
                   aria-label={`${f.name}, ${look.label.toLowerCase()}`}

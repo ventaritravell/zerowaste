@@ -44,7 +44,7 @@ async function KidsContent() {
             </Link>
           </div>
           <figure className="flex flex-col items-center justify-center rounded-2xl bg-row p-4 text-center">
-            <div className="w-32" aria-label={`QR code linking to ${url}`} dangerouslySetInnerHTML={{ __html: qr }} />
+            <div role="img" className="w-32" aria-label={`QR code linking to ${url}`} dangerouslySetInnerHTML={{ __html: qr }} />
             <figcaption className="mt-2 text-xs text-ink-soft">Print it for the classroom or the dining hall</figcaption>
           </figure>
         </section>
