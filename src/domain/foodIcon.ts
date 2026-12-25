@@ -34,6 +34,7 @@ const BY_NAME: Array<[RegExp, string]> = [
   [/cheese|queso/i, "🧀"],
   [/egg|huevo/i, "🥚"],
   [/butter|mantequilla/i, "🧈"],
+  [/croissant|cruas/i, "🥐"],
   [/bread|pan\b|baguette/i, "🍞"],
   [/rice|arroz/i, "🍚"],
   [/pasta|spaghetti|macarr/i, "🍝"],
