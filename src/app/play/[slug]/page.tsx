@@ -8,9 +8,9 @@ import { SCHOOL_SLUG } from "@/db/seed";
 import { monthHeadline, type MonthHeadline } from "@/domain/monthStats";
 import { PageLoading } from "@/components/PageLoading";
 import { MonthBars, monthName } from "./MonthBars";
-import { RescueGame } from "./RescueGame";
+import { KitchenWeek } from "./KitchenWeek";
 
-export const metadata: Metadata = { title: "Rescue the Food" };
+export const metadata: Metadata = { title: "Kitchen Week" };
 
 function headlineText(h: MonthHeadline): string {
   const kg = (n: number) => `${n.toLocaleString("en-GB")} kg`;
@@ -56,7 +56,7 @@ async function PlayContent({ params }: { params: Promise<{ slug: string }> }) {
           </section>
         )}
 
-        <RescueGame slug={school.slug} />
+        <KitchenWeek slug={school.slug} school={school.name} />
 
         <p className="pb-4 text-center text-xs text-ink-soft">
           Kitchen Zero · a camera over the school kitchen bin. Nothing you do in this game is saved or sent anywhere.
