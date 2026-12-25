@@ -203,6 +203,7 @@ export async function seed(db: Db, now: Date = new Date()): Promise<void> {
   }).filter((l) => l.loggedAt <= now);
   if (current.length) await db.insert(wasteLogs).values(current);
   await seedTrim(db, rest.id, now);
+  await seedSchool(db, now);
 }
 
 /** A smoothie bar's daily trim: thrown even with a perfect order, so it's compost, never waste. */
@@ -234,4 +235,89 @@ export async function seedTrim(db: Db, restaurantId: number, now: Date): Promise
     );
   }).filter((l) => l.loggedAt <= now);
   if (rows.length) await db.insert(wasteLogs).values(rows);
+}
+
+export const SCHOOL_SLUG = "sunflower-primary";
+
+/** A primary school kitchen, about 300 lunches a day. Weekly amounts are whole packs. */
+const SCHOOL_CATALOG: Array<{
+  name: string; aliases: string[]; category: string; pricePerKg: number; packSizeKg: number; weeklyKg: number;
+  unit?: "kg" | "L"; wasteWeight: number; ripe: [number, number];
+}> = [
+  { name: "Bread", aliases: ["pan", "loaf", "bread roll"], category: "bakery", pricePerKg: 2.5, packSizeKg: 5, weeklyKg: 40, wasteWeight: 3, ripe: [0, 3] },
+  { name: "Pears", aliases: ["pear", "pera", "peras"], category: "fruit", pricePerKg: 1.9, packSizeKg: 5, weeklyKg: 25, wasteWeight: 1.5, ripe: [2, 5] },
+  { name: "Apples", aliases: ["apple", "manzana", "manzanas"], category: "fruit", pricePerKg: 1.8, packSizeKg: 5, weeklyKg: 30, wasteWeight: 1.5, ripe: [0, 14] },
+  { name: "Carrots", aliases: ["carrot", "zanahoria", "zanahorias"], category: "veg", pricePerKg: 1.0, packSizeKg: 10, weeklyKg: 20, wasteWeight: 1, ripe: [0, 14] },
+  { name: "Potatoes", aliases: ["potato", "patata", "patatas"], category: "veg", pricePerKg: 0.8, packSizeKg: 10, weeklyKg: 40, wasteWeight: 1, ripe: [0, 21] },
+  { name: "Tomatoes", aliases: ["tomato", "tomate", "tomates"], category: "veg", pricePerKg: 2.0, packSizeKg: 5, weeklyKg: 15, wasteWeight: 1, ripe: [1, 5] },
+  { name: "Lettuce", aliases: ["lechuga", "salad", "ensalada"], category: "greens", pricePerKg: 2.5, packSizeKg: 2, weeklyKg: 8, wasteWeight: 1.5, ripe: [0, 5] },
+  { name: "Rice", aliases: ["arroz", "cooked rice"], category: "grain", pricePerKg: 1.6, packSizeKg: 5, weeklyKg: 15, wasteWeight: 2, ripe: [0, 365] },
+  { name: "Whole milk", aliases: ["milk", "leche"], category: "milk", pricePerKg: 1.0, packSizeKg: 6, weeklyKg: 60, unit: "L", wasteWeight: 1.5, ripe: [0, 10] },
+  { name: "Yogurt", aliases: ["yoghurt", "yogur"], category: "dairy", pricePerKg: 3.0, packSizeKg: 2, weeklyKg: 12, wasteWeight: 1, ripe: [0, 14] },
+  { name: "Cheese", aliases: ["queso"], category: "dairy", pricePerKg: 9.0, packSizeKg: 1, weeklyKg: 4, wasteWeight: 0.5, ripe: [0, 21] },
+  { name: "Croissants", aliases: ["croissant", "cruasán"], category: "bakery", pricePerKg: 6.0, packSizeKg: 2, weeklyKg: 6, wasteWeight: 1, ripe: [0, 2] },
+];
+
+/** After-lunch trim, every school day: never counted as waste. */
+const SCHOOL_TRIM = [
+  { label: "Apple core", kg: 0.8 },
+  { label: "Orange peel", kg: 1.1 },
+];
+
+const SCHOOL_WEEKS = 17;
+
+/**
+ * Sunflower Primary: about four months of a school kitchen with the bin camera. Its bin starts at
+ * ~18 kg of food a week and falls steadily to ~7 kg, so the kids' page has months to compare.
+ */
+export async function seedSchool(db: Db, now: Date): Promise<number> {
+  const [school] = await db
+    .insert(restaurants)
+    .values({ slug: SCHOOL_SLUG, name: "Sunflower Primary", city: "Valencia", targetWasteRate: 0.1 })
+    .returning();
+  const [supplier] = await db
+    .insert(suppliers)
+    .values({ restaurantId: school.id, name: "Escola Fresh Supplies", email: "orders@escolafresh.example" })
+    .returning();
+  const ing = await db
+    .insert(ingredients)
+    .values(
+      SCHOOL_CATALOG.map((c) => ({
+        restaurantId: school.id, supplierId: supplier.id, name: c.name, aliases: c.aliases, category: c.category,
+        pricePerKg: c.pricePerKg, packSizeKg: c.packSizeKg, unit: c.unit ?? "kg", ripeAfterDays: c.ripe[0], keepsDays: c.ripe[1],
+      })),
+    )
+    .returning();
+  const totalWeight = SCHOOL_CATALOG.reduce((n, c) => n + c.wasteWeight, 0);
+
+  for (let k = 0; k < SCHOOL_WEEKS; k++) {
+    const offset = k - (SCHOOL_WEEKS - 1);
+    const start = shiftWeek(now, offset);
+    const dels = ing
+      .map((i, idx) => ({ restaurantId: school.id, ingredientId: i.id, kg: SCHOOL_CATALOG[idx].weeklyKg, deliveredAt: atWeekTime(start, 0, 8), source: "seed" as const }))
+      .filter((d) => d.deliveredAt <= now);
+    if (dels.length) await db.insert(deliveries).values(dels);
+
+    // the week's food in the bin falls in a straight line from 18 kg to 7 kg
+    const weekKg = 18 - (11 * k) / (SCHOOL_WEEKS - 1);
+    const logs = ing.map((i, idx) => {
+      const c = SCHOOL_CATALOG[idx];
+      const kg = Math.round(((weekKg * c.wasteWeight) / totalWeight) * 100) / 100;
+      return {
+        restaurantId: school.id, ingredientId: i.id, label: i.name, kg, cost: kg * i.pricePerKg, confidence: 0.85,
+        source: "vision" as const, predictedLabel: i.name, predictedKg: kg, spoiled: false,
+        loggedAt: atWeekTime(start, idx % 5, 14),
+      };
+    });
+    const trim = [0, 1, 2, 3, 4].flatMap((day) =>
+      SCHOOL_TRIM.map((t) => ({
+        restaurantId: school.id, ingredientId: null, label: t.label, kg: t.kg, cost: 0, confidence: 0.9,
+        source: "vision" as const, predictedLabel: t.label.toLowerCase(), predictedKg: t.kg, spoiled: false,
+        loggedAt: atWeekTime(start, day, 15),
+      })),
+    );
+    const rows = [...logs, ...trim].filter((l) => l.loggedAt <= now);
+    if (rows.length) await db.insert(wasteLogs).values(rows);
+  }
+  return school.id;
 }
