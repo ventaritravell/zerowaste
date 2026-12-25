@@ -436,10 +436,10 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
 
 /* ------------------------------------------------------------------ */
 
-function Card({ children, label, wide = false }: { children: React.ReactNode; label: string; wide?: boolean }) {
+function Card({ children, label, wide = false }: { children: React.ReactNode; label: string; wide?: boolean | "xl" }) {
   return (
     <div className="absolute inset-0 grid place-items-center overflow-y-auto bg-ink/35 p-3 sm:p-6">
-      <section role="dialog" aria-modal="true" aria-label={label} className={`kz-sticker kz-pop w-full min-w-0 rounded-3xl bg-[#fffaf0] p-5 sm:p-7 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
+      <section role="dialog" aria-modal="true" aria-label={label} className={`kz-sticker kz-pop w-full min-w-0 rounded-3xl bg-[#fffaf0] p-5 sm:p-7 ${wide === "xl" ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-lg"}`}>
         {children}
       </section>
     </div>
@@ -627,15 +627,50 @@ function OrderCompare({ title, mine, exact }: { title: string; mine: Counts | nu
 }
 
 /* ---------- before Monday: predict the order from the last four weeks ---------- */
-function PastCell({ foodId, week }: { foodId: KitchenFoodId; week: number }) {
-  const x = PAST_WEEKS[week].find((y) => y.foodId === foodId)!;
+/** One food's last four weeks: ordered, eaten, thrown away, as bars and in words. */
+function PastFood({ id, value, setOrder }: { id: KitchenFoodId; value: number; setOrder: (fn: (o: Counts) => Counts) => void }) {
+  const f = foodOf(id);
+  const weeks = PAST_WEEKS.map((w) => w.find((x) => x.foodId === id)!);
+  const scale = Math.max(...weeks.map((w) => Math.max(w.ordered, w.wanted)));
+  const pct = (n: number) => `${(n / scale) * 100}%`;
+  const binned = weeks.reduce((n, w) => n + w.leftOver, 0);
+  const without = weeks.reduce((n, w) => n + w.without, 0);
   return (
-    <>
-      <span className="text-base font-bold tabular-nums">{x.wanted}</span>
-      <span className={`block text-[0.7rem] font-semibold ${x.without ? "text-tomato" : x.leftOver ? "text-[#b26a00]" : "text-basil"}`}>
-        {x.without ? `${x.without} went without` : x.leftOver ? `${x.leftOver} left over` : "just right"}
-      </span>
-    </>
+    <li className="rounded-2xl border-2 border-ink/15 bg-white p-3">
+      <div className="flex items-center gap-2">
+        <FoodIcon name={f.name} size={32} />
+        <span className="font-kids text-xl">{f.name}</span>
+        <span className="ml-auto rounded-full bg-ink/5 px-2.5 py-0.5 text-xs font-semibold">Ordered every week: {f.habit}</span>
+      </div>
+      <ol className="mt-2 space-y-1.5">
+        {weeks.map((w, i) => (
+          <li key={i} className="grid grid-cols-[3.6rem_1fr] items-center gap-2 text-sm">
+            <span className="text-xs font-semibold text-ink-soft">Week {i + 1}</span>
+            <div>
+              <div className="flex h-4 w-full overflow-hidden rounded-md bg-ink/5" aria-hidden>
+                <span className="h-full bg-[#13a05a]" style={{ width: pct(w.eaten) }} />
+                {w.leftOver > 0 && <span className="h-full bg-[#e2402a]" style={{ width: pct(w.leftOver) }} />}
+                {w.without > 0 && <span className="kz-hatch h-full rounded-r-md border-2 border-dashed border-[#e2402a]" style={{ width: pct(w.without) }} />}
+              </div>
+              <p className="mt-0.5 text-xs leading-tight">
+                <b className="text-[#0d7a43]">{w.eaten} eaten</b>
+                {w.leftOver > 0 && <> · <b className="text-tomato">{w.leftOver} thrown away</b></>}
+                {w.without > 0 && <> · <b className="text-tomato">{w.without} children wanted one, none left</b></>}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className={`mt-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold ${without ? "bg-[#ffe3db]" : "bg-[#fff1d6]"}`}>
+        {without
+          ? `Too little: ${without} times a child wanted ${f.units} and there were none.`
+          : `Too much: ${binned} ${f.units} thrown away in four weeks.`}
+      </p>
+      <div className="mt-2 flex items-center justify-between gap-2 border-t-2 border-ink/10 pt-2">
+        <span className="font-semibold">Your order</span>
+        <OrderStepper id={id} value={value} setOrder={setOrder} label={`${f.name} to order for Monday`} />
+      </div>
+    </li>
   );
 }
 
@@ -655,69 +690,23 @@ function MondayOrder({ order, setOrder, onSend }: { order: Counts; setOrder: (fn
   const [hint, setHint] = useState(false);
   const missing = KITCHEN_FOODS.filter((f) => !order[f.id]);
   return (
-    <Card label="Monday's order" wide>
+    <Card label="Monday's order" wide="xl">
       <p className="text-xs font-bold tracking-[0.2em] text-ink-soft uppercase">Sunday night · the order sheet</p>
       <h2 className="font-kids text-4xl text-lime">Predict Monday&apos;s order</h2>
       <p className="mt-1">
-        It arrives tomorrow morning and has to feed the children at <b>Monday and Tuesday</b> lunch. Here is what children wanted in the last four
-        weeks. The kitchen ordered the same amount every time, out of habit.
+        It arrives tomorrow morning and has to feed the children at <b>Monday and Tuesday</b> lunch. Look at the last four weeks: the kitchen
+        ordered the same amount every week, out of habit. How much was eaten, and how much went in the bin?
       </p>
-      <ul className="mt-3 space-y-2 sm:hidden">
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold" aria-hidden>
+        <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-5 rounded-sm bg-[#13a05a]" />eaten</span>
+        <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-5 rounded-sm bg-[#e2402a]" />thrown away</span>
+        <span className="flex items-center gap-1.5"><span className="kz-hatch inline-block h-3 w-5 rounded-sm border-2 border-dashed border-[#e2402a]" />wanted, but none left</span>
+      </p>
+      <ul className="mt-3 grid gap-3 lg:grid-cols-2">
         {KITCHEN_FOODS.map((f) => (
-          <li key={f.id} className="rounded-2xl border-2 border-ink/15 bg-white p-2.5">
-            <div className="flex items-center gap-2 font-semibold">
-              <FoodIcon name={f.name} size={28} />
-              {f.name}
-              <span className="ml-auto text-xs font-normal text-ink-soft">usual order {f.habit}</span>
-            </div>
-            <ol className="mt-1.5 grid grid-cols-4 gap-1 text-center leading-tight" aria-label={`${f.name}: children who wanted it, weeks 1 to 4`}>
-              {PAST_WEEKS.map((_, w) => (
-                <li key={w} className="rounded-xl bg-ink/5 px-0.5 py-1">
-                  <span className="block text-[0.65rem] text-ink-soft">Week {w + 1}</span>
-                  <PastCell foodId={f.id} week={w} />
-                </li>
-              ))}
-            </ol>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold">Your order</span>
-              <OrderStepper id={f.id} value={order[f.id]} setOrder={setOrder} label={`${f.name} to order for Monday`} />
-            </div>
-          </li>
+          <PastFood key={f.id} id={f.id} value={order[f.id]} setOrder={setOrder} />
         ))}
       </ul>
-      <div className="mt-3 hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[38rem] text-sm">
-          <caption className="sr-only">Children who wanted each food at Monday and Tuesday lunch, in the last four weeks</caption>
-          <thead>
-            <tr className="text-left text-ink-soft">
-              <th className="py-1 font-semibold">Food</th>
-              {PAST_WEEKS.map((_, w) => (
-                <th key={w} className="py-1 text-center font-semibold">Week {w + 1}</th>
-              ))}
-              <th className="py-1 text-right font-semibold">Usual order</th>
-              <th className="py-1 text-center font-semibold">Your order</th>
-            </tr>
-          </thead>
-          <tbody>
-            {KITCHEN_FOODS.map((f) => (
-              <tr key={f.id} className="border-t-2 border-ink/10">
-                <td className="py-2">
-                  <span className="flex items-center gap-2 font-semibold"><FoodIcon name={f.name} size={32} />{f.name}</span>
-                </td>
-                {PAST_WEEKS.map((_, w) => (
-                  <td key={w} className="py-2 text-center leading-tight">
-                    <PastCell foodId={f.id} week={w} />
-                  </td>
-                ))}
-                <td className="py-2 text-right tabular-nums text-ink-soft">{f.habit}</td>
-                <td className="py-2">
-                  <OrderStepper id={f.id} value={order[f.id]} setOrder={setOrder} label={`${f.name} to order for Monday`} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
       <div className="mt-2 text-sm">
         {hint ? (
           <p className="rounded-2xl bg-[#fff4c2] p-2.5">

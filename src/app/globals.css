@@ -213,3 +213,5 @@ body:has(.kitchen-shell) {
 }
 /* short screens (phones held sideways): the game's overlays shrink so the kitchen shows */
 @custom-variant short (@media (max-height: 520px));
+/* "wanted, but none left": a striped, empty slot */
+.kz-hatch { background: repeating-linear-gradient(135deg, #ffe3db 0 4px, transparent 4px 8px); }
