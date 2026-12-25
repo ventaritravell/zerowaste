@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { createMemoryDb } from "./client";
 import { SCHOOL_SLUG, seed } from "./seed";
-import { getMonthSeries, getRestaurant } from "./queries";
+import { getFirstLogAt, getMonthSeries, getRestaurant } from "./queries";
 import { currentRestaurant } from "@/server/restaurant";
 import { monthHeadline } from "@/domain/monthStats";
 import { isScrap } from "@/vision/match";
@@ -84,7 +84,7 @@ describe("seed", () => {
     const [a, b, c] = months.map((m) => m.kg);
     expect(a).toBeGreaterThan(b);
     expect(b).toBeGreaterThan(c);
-    expect(monthHeadline(months).kind).toBe("cut");
+    expect(monthHeadline(months, await getFirstLogAt(db, school.id)).kind).toBe("cut");
   });
 
   it("still opens the smoothie bar by default", async () => {

@@ -4,6 +4,7 @@ import { monthHeadline, monthTotals, type MonthTotal } from "./monthStats";
 
 const NOW = new Date("2026-12-25T10:00:00+01:00");
 const m = (iso: string) => new Date(iso);
+const EARLY = new Date("2026-01-01T00:00:00+01:00");
 
 describe("month helpers", () => {
   it("finds the 1st of the month in Madrid", () => {
@@ -44,7 +45,7 @@ const totals = (kgs: number[]): MonthTotal[] =>
 
 describe("monthHeadline", () => {
   it("compares the last two full months, not the one going on", () => {
-    expect(monthHeadline(totals([40, 30, 19, 5]))).toEqual({
+    expect(monthHeadline(totals([40, 30, 19, 5]), EARLY)).toEqual({
       kind: "cut",
       kg: 11,
       month: m("2026-11-01T00:00:00+01:00"),
@@ -52,13 +53,26 @@ describe("monthHeadline", () => {
     });
   });
   it("says when waste went up", () => {
-    expect(monthHeadline(totals([0, 20, 26, 3]))).toMatchObject({ kind: "more", kg: 6 });
+    expect(monthHeadline(totals([0, 20, 26, 3]), EARLY)).toMatchObject({ kind: "more", kg: 6 });
   });
   it("calls tiny changes the same", () => {
-    expect(monthHeadline(totals([0, 20, 20.3, 3]))).toMatchObject({ kind: "same" });
+    expect(monthHeadline(totals([0, 20, 20.3, 3]), EARLY)).toMatchObject({ kind: "same" });
   });
-  it("has nothing to say without two full months of logs", () => {
-    expect(monthHeadline(totals([0, 0, 0, 0]))).toEqual({ kind: "none" });
-    expect(monthHeadline(totals([0, 0, 12, 3]))).toEqual({ kind: "none" });
+  it("has nothing to say when nothing was ever logged", () => {
+    expect(monthHeadline(totals([0, 0, 0, 0]), null)).toEqual({ kind: "none" });
+  });
+  it("says counting has started when there are logs but not two full months", () => {
+    // camera on since 3 December: only the month going on has logs
+    expect(monthHeadline(totals([0, 0, 0, 14]), m("2026-12-03T12:00:00+01:00"))).toEqual({
+      kind: "starting",
+      since: m("2026-12-01T00:00:00+01:00"),
+    });
+    expect(monthHeadline(totals([0, 0, 12, 3]), m("2026-11-02T12:00:00+01:00"))).toMatchObject({ kind: "starting" });
+  });
+  it("never compares against the half month the camera started in", () => {
+    // started 20 October: October is only 11 days, so it can't be compared with a full November
+    expect(monthHeadline(totals([0, 5, 20, 9]), m("2026-10-20T12:00:00+02:00"))).toMatchObject({ kind: "starting" });
+    // started 20 September: October and November are both full months
+    expect(monthHeadline(totals([5, 30, 20, 9]), m("2026-09-20T12:00:00+02:00"))).toMatchObject({ kind: "cut", kg: 10 });
   });
 });

@@ -90,3 +90,21 @@ describe("getMonthSeries", () => {
     expect(s[2].isCurrent).toBe(true);
   });
 });
+
+describe("getFirstLogAt", () => {
+  it("finds a kitchen's first bin log, or null", async () => {
+    const { restaurants, wasteLogs } = await import("./schema");
+    const { getFirstLogAt } = await import("./queries");
+    const db = await createMemoryDb();
+    const [a, b] = await db
+      .insert(restaurants)
+      .values([{ slug: "a", name: "A", city: "X" }, { slug: "b", name: "B", city: "X" }])
+      .returning();
+    await db.insert(wasteLogs).values([
+      { restaurantId: a.id, label: "Bread", kg: 1, cost: 0, source: "manual", loggedAt: new Date("2026-10-20T12:00:00+02:00") },
+      { restaurantId: a.id, label: "Bread", kg: 1, cost: 0, source: "manual", loggedAt: new Date("2026-11-20T12:00:00+01:00") },
+    ]);
+    expect(await getFirstLogAt(db, a.id)).toEqual(new Date("2026-10-20T12:00:00+02:00"));
+    expect(await getFirstLogAt(db, b.id)).toBeNull();
+  });
+});

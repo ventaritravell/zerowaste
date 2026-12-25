@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
-import { getMonthSeries, getRestaurant } from "@/db/queries";
+import { getFirstLogAt, getMonthSeries, getRestaurant } from "@/db/queries";
 import { SCHOOL_SLUG } from "@/db/seed";
 import { monthHeadline, type MonthHeadline } from "@/domain/monthStats";
 import { PageLoading } from "@/components/PageLoading";
@@ -21,6 +21,8 @@ function headlineText(h: MonthHeadline): string {
       return `${kg(h.kg)} more than ${monthName(h.prev, "long")}. Let's bring it down`;
     case "same":
       return `About the same as ${monthName(h.prev, "long")}`;
+    case "starting":
+      return `We started counting our bin in ${monthName(h.since, "long")}. Check back next month to see what we cut`;
     default:
       return "No throws logged yet. Play the game while your kitchen gets started";
   }
@@ -32,8 +34,8 @@ async function PlayContent({ params }: { params: Promise<{ slug: string }> }) {
   const db = await getDb();
   const school = await getRestaurant(db, slug);
   if (!school) notFound();
-  const months = await getMonthSeries(db, school.id, 4, new Date());
-  const headline = monthHeadline(months);
+  const [months, firstLogAt] = await Promise.all([getMonthSeries(db, school.id, 4, new Date()), getFirstLogAt(db, school.id)]);
+  const headline = monthHeadline(months, firstLogAt);
   const anyLogs = months.some((m) => m.kg > 0);
 
   return (

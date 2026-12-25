@@ -315,3 +315,14 @@ export async function getMonthSeries(db: Db, restaurantId: number, months: numbe
     .where(and(eq(wasteLogs.restaurantId, restaurantId), gte(wasteLogs.loggedAt, since)));
   return monthTotals(logs.map((l) => ({ ...l, at: new Date(l.at) })), now, months);
 }
+
+/** When the kitchen logged its first throw, or null if it never has. */
+export async function getFirstLogAt(db: Db, restaurantId: number): Promise<Date | null> {
+  const [first] = await db
+    .select({ at: wasteLogs.loggedAt })
+    .from(wasteLogs)
+    .where(eq(wasteLogs.restaurantId, restaurantId))
+    .orderBy(asc(wasteLogs.loggedAt))
+    .limit(1);
+  return first ? new Date(first.at) : null;
+}
