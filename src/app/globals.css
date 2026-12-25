@@ -190,3 +190,26 @@ body:has(.kitchen-shell) {
 @media (prefers-reduced-motion: reduce) {
   .food-pop, .food-wobble { animation: none; }
 }
+
+/* Kitchen Week: the kids' game. Sticker-label look, like the plates on the crates. */
+.font-kids { font-family: var(--font-kids), var(--font-display); letter-spacing: 0.01em; }
+.kz-sticker { border: 3px solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); }
+.kz-press { transition: transform 0.08s, box-shadow 0.08s; }
+.kz-press:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--color-ink); }
+.kz-backdrop { background: radial-gradient(120% 90% at 50% 35%, #5560ff 0%, #2a33c9 45%, #141a5e 100%); }
+@keyframes kz-pop { 0% { opacity: 0; transform: scale(0.6) rotate(-4deg) } 60% { opacity: 1; transform: scale(1.05) rotate(1deg) } 100% { opacity: 1; transform: none } }
+@keyframes kz-banner {
+  0% { opacity: 0; transform: translateY(-30px) scale(0.8) rotate(-3deg) }
+  15% { opacity: 1; transform: translateY(0) scale(1.06) rotate(-2deg) }
+  25%, 80% { opacity: 1; transform: rotate(-2deg) }
+  100% { opacity: 0; transform: translateY(-20px) rotate(-2deg) }
+}
+@keyframes kz-wiggle { 0%, 100% { transform: rotate(0) } 25% { transform: rotate(-3deg) } 75% { transform: rotate(3deg) } }
+.kz-pop { animation: kz-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.kz-banner { animation: kz-banner 1.9s ease both; }
+.kz-wiggle { animation: kz-wiggle 0.6s ease 0.3s 2; }
+@media (prefers-reduced-motion: reduce) {
+  .kz-pop, .kz-banner, .kz-wiggle { animation: none; }
+}
+/* short screens (phones held sideways): the game's overlays shrink so the kitchen shows */
+@custom-variant short (@media (max-height: 520px));

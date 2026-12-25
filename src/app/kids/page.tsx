@@ -30,7 +30,7 @@ async function KidsContent() {
           <h1 className="font-display text-3xl font-extrabold sm:text-4xl">Your students&apos; game</h1>
           <p className="mt-2 text-ink-soft">
             Share this link with the children who eat here. They see how much food your kitchen throws away each month,
-            then run the school kitchen for a week in a 3D game: cook food before it spoils and write next week&apos;s order.
+            then run the school kitchen for a week in a 3D game: serve the oldest food first, cook leftovers before they spoil and order the exact amount.
           </p>
         </header>
 
