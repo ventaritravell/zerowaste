@@ -6,7 +6,8 @@ import type { KitchenFoodId, Stage, Station } from "@/domain/kitchenWeek";
 import { buildRoom, COUNTER_TOP, crateX, DOOR, foodBuilder, ISLAND_Z, BOARD_VIEW, STAGE_TAG, STATIONS, type BoardData } from "./kitchenRoom";
 
 /** one batch of a food in its crate */
-export type SceneBatch = { id: number; foodId: KitchenFoodId; units: number; stage: Stage; batch: number; first: boolean };
+/** note: the small label under the count; highlight: drawn in yellow (food that needs a decision) */
+export type SceneBatch = { id: number; foodId: KitchenFoodId; units: number; stage: Stage; batch: number; note: string; highlight: boolean };
 export type SceneApi = {
   /** the next time this pile leaves the counter, it goes to that station */
   expect: (id: number, station: Station) => void;
@@ -119,7 +120,6 @@ const HEAP: [number, number, number][] = [
   [-0.32, 0, 0.12], [0, 0, 0.12], [0.32, 0, 0.12],
   [-0.16, 0.16, -0.05], [0.16, 0.16, -0.05], [0, 0.3, -0.05],
 ];
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu"];
 
 function buildKitchen(
   R: typeof THREE,
@@ -317,7 +317,7 @@ function buildKitchen(
       }
       const w = Math.min(room, nw + ww + 92);
       const left = (W - w) / 2;
-      x.fillStyle = p.first ? "#ffd23b" : "#ffffff";
+      x.fillStyle = p.highlight ? "#ffd23b" : "#ffffff";
       rr(left - 6, 14, w + 12, 120, 60);
       x.fillStyle = STAGE_TAG[p.stage];
       rr(left, 20, w, 108, 54);
@@ -328,13 +328,12 @@ function buildKitchen(
       x.font = `800 ${small}px system-ui, sans-serif`;
       x.fillText(word, left + 34 + nw + 22, 80);
       // the delivery day under the pill
-      const dayName = DAY_NAMES[p.batch] ?? "";
-      const day = p.first ? (compact ? `${dayName} · first` : `${dayName} · lunch first`) : compact ? dayName : `from ${dayName}`;
+      const day = p.note;
       x.font = "800 42px system-ui, sans-serif";
       const dw = x.measureText(day).width + 36;
-      x.fillStyle = p.first ? "#ffd23b" : "rgba(11,13,18,0.8)";
+      x.fillStyle = p.highlight ? "#ffd23b" : "rgba(11,13,18,0.8)";
       rr(W / 2 - dw / 2, 142, dw, 54, 27);
-      x.fillStyle = p.first ? "#0b0d12" : "#ffffff";
+      x.fillStyle = p.highlight ? "#0b0d12" : "#ffffff";
       x.textAlign = "center";
       x.fillText(day, W / 2, 170);
     });
@@ -406,7 +405,7 @@ function buildKitchen(
     piles.forEach((p, i) => {
       seen.add(p.id);
       const { home, pair } = homeOf(p, piles);
-      const key = `${p.stage}:${p.units}:${p.first}:${pair}`;
+      const key = `${p.stage}:${p.units}:${p.highlight}:${p.note}:${pair}`;
       let o = pileObjs.get(p.id);
       const isNew = !o;
       if (o && o.key !== key) {

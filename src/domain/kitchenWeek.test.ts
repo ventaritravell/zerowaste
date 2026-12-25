@@ -1,212 +1,149 @@
 import { describe, expect, it } from "vitest";
 import { KIDS_FOODS } from "./kidsFacts";
 import {
-  choicesNeeded,
-  foodOf,
+  END_DAY,
+  exactOrder,
   handle,
   KITCHEN_FOODS,
   newWeek,
   nextDay,
   orderAccuracy,
-  orderMonday,
   PAST_WEEKS,
+  PEOPLE,
   placeOrder,
+  rightStation,
   serveLunch,
-  stageOf,
-  suggestMonday,
-  suggestOrder,
-  weekAccuracy,
+  SURPRISES,
+  weekNeed,
   weekTotals,
-  type KitchenFoodId,
   type KitchenWeek,
+  type Order,
+  type Station,
 } from "./kitchenWeek";
 
-const pilesOf = (s: KitchenWeek, id: KitchenFoodId) => s.piles.filter((p) => p.foodId === id);
-const pileOf = (s: KitchenWeek, id: KitchenFoodId) => pilesOf(s, id)[0];
-/** The order the kitchen has always placed out of habit. */
-const HABIT = Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, f.habit]));
-const habitWeek = () => orderMonday(newWeek(), HABIT);
-const SUGGESTED = { banana: 12, bread: 10, apple: 8, milk: 8, carrot: 10, tomato: 12 };
+const HABIT: Order = Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, f.habit]));
 
-/** Plays to the given day's morning, serving lunch with the default (oldest first) and ordering `order` on Tuesday. */
-function playTo(day: number, order: Partial<Record<KitchenFoodId, number>> = SUGGESTED) {
-  let s = habitWeek();
-  while (s.day < day) {
-    s = serveLunch(s, {});
-    if (s.day === 1) s = placeOrder(s, order);
+/** Plays the whole week with `order`, sending each day's surprise to `decide(stage)` (or leaving it). */
+function playWeek(order: Order, decide: ((stage: "old" | "spoiled") => Station) | null = rightStation) {
+  let s: KitchenWeek = placeOrder(newWeek(), order);
+  while (s.day < END_DAY) {
+    s = serveLunch(s);
+    if (s.surprise && decide) s = handle(s, decide(s.surprise.stage));
     s = nextDay(s);
   }
   return s;
 }
 
 describe("kitchen week", () => {
-  it("has six foods, each in the kids' facts", () => {
-    expect(KITCHEN_FOODS.map((f) => f.id)).toEqual(["banana", "bread", "apple", "milk", "carrot", "tomato"]);
+  it("has six foods, each in the kids' facts, for 100 students and 20 teachers", () => {
+    expect(PEOPLE).toBe(120);
     const facts = new Set(KIDS_FOODS.map((f) => f.id));
     for (const f of KITCHEN_FOODS) expect(facts.has(f.id), f.id).toBe(true);
+    expect(weekNeed("bread")).toBe(600); // everyone, 1 a day
+    expect(weekNeed("milk")).toBe(500); // students only, 1 a day
   });
 
-  it("starts with an empty kitchen: no lunch until Monday's order is written", () => {
-    const s = newWeek();
-    expect(s).toMatchObject({ day: 0, served: false, piles: [], mondayOrder: null });
-    expect(serveLunch(s, {})).toBe(s);
-    expect(nextDay(s)).toBe(s);
-    expect(newWeek()).toEqual(s);
-  });
-
-  it("delivers Monday's order before lunch, once", () => {
-    const s = habitWeek();
-    expect(pileOf(s, "banana")).toMatchObject({ units: 20, age: 0, batch: 0 });
-    expect(s.delivered.banana).toBe(20);
-    expect(s.mondaySuggested).toEqual(suggestMonday());
-    expect(orderMonday(s, { banana: 99 })).toBe(s);
-    expect(pilesOf(orderMonday(newWeek(), { ...HABIT, milk: 0 }), "milk")).toEqual([]);
-  });
-
-  it("past weeks wobble, but on average the children wanted exactly Kitchen Zero's Monday order", () => {
-    expect(PAST_WEEKS).toHaveLength(4);
-    const exact = suggestMonday();
-    expect(exact).toEqual({ banana: 12, bread: 10, apple: 16, milk: 12, carrot: 20, tomato: 12 });
+  it("past months: the habit order, and on average exactly the week's need was wanted", () => {
+    expect(PAST_WEEKS).toHaveLength(3);
     for (const f of KITCHEN_FOODS) {
-      const wanted = PAST_WEEKS.map((w) => w.find((x) => x.foodId === f.id)!.wanted);
-      expect(wanted.reduce((a, b) => a + b, 0) / 4, f.id).toBe(exact[f.id]);
-      expect(new Set(wanted).size, f.id).toBeGreaterThan(1);
+      const weeks = PAST_WEEKS.map((w) => w.find((x) => x.foodId === f.id)!);
+      expect(weeks.reduce((n, w) => n + w.wanted, 0) / 3, f.id).toBe(weekNeed(f.id));
+      for (const w of weeks) expect(w.eaten + w.binned).toBe(w.ordered);
     }
-    const tomato = PAST_WEEKS[1].find((x) => x.foodId === "tomato")!;
-    expect(tomato).toMatchObject({ ordered: 10, wanted: 13, eaten: 10, leftOver: 0, without: 3 });
+    const tomatoes = PAST_WEEKS[1].find((x) => x.foodId === "tomato")!;
+    expect(tomatoes).toMatchObject({ ordered: 220, eaten: 220, binned: 0, ranOut: 30 });
+    const bread = PAST_WEEKS[0].find((x) => x.foodId === "bread")!;
+    expect(bread).toMatchObject({ ordered: 700, eaten: 610, binned: 90, ranOut: 0 });
   });
 
-  it("an exact Monday order feeds everyone and leaves nothing by Tuesday night", () => {
-    let s = orderMonday(newWeek(), suggestMonday());
-    s = serveLunch(nextDay(serveLunch(s, {})), {});
-    expect(weekTotals(s).withoutLunch).toBe(0);
-    expect(s.piles).toEqual([]);
-    expect(suggestOrder(s)).toEqual(suggestMonday());
+  it("nothing happens until the order is written; it can be written once", () => {
+    const s = newWeek();
+    expect(serveLunch(s)).toBe(s);
+    expect(nextDay(s)).toBe(s);
+    const t = placeOrder(s, { bread: 600, milk: -5 });
+    expect(t.stock).toMatchObject({ bread: 600, milk: 0, apple: 0 });
+    expect(placeOrder(t, HABIT)).toBe(t);
   });
 
-  it("scores both orders together", () => {
-    let s = orderMonday(newWeek(), suggestMonday());
-    expect(weekAccuracy(s)).toBe(100);
-    s = serveLunch(nextDay(serveLunch(s, {})), {});
-    s = placeOrder(s, { ...suggestOrder(s), banana: 24 });
-    expect(weekAccuracy(s)).toBe(92);
-    expect(weekAccuracy(habitWeek())).toBe(orderAccuracy(HABIT, suggestMonday()));
+  it("an exact order with smart choices: nobody goes without, nothing is left, only the mouldy leftovers are composted", () => {
+    const s = playWeek(exactOrder());
+    const t = weekTotals(s);
+    expect(t.withoutLunch).toBe(0);
+    expect(t.wastedEur).toBe(0);
+    expect(t.leftOverEur).toBe(0);
+    expect(t.rescues).toBe(SURPRISES.length);
+    expect(t.savedEur).toBe(2.5 + 9 + 2); // banana bread, croutons, carrot soup
+    expect(orderAccuracy(s.order!)).toBe(100);
   });
 
-  it("knows when each food turns", () => {
-    expect([0, 1, 2].map((a) => stageOf(foodOf("banana"), a))).toEqual(["fresh", "old", "spoiled"]);
-    expect([1, 2, 3].map((a) => stageOf(foodOf("apple"), a))).toEqual(["fresh", "old", "spoiled"]);
-    expect([2, 3, 4].map((a) => stageOf(foodOf("carrot"), a))).toEqual(["fresh", "old", "spoiled"]);
+  it("serves lunch, then something spoils: getting-old food comes out of the delivery", () => {
+    let s = placeOrder(newWeek(), exactOrder());
+    s = serveLunch(s);
+    expect(s.eaten.banana).toBe(24);
+    expect(s.surprise).toMatchObject({ foodId: "banana", units: 10, stage: "old", fromStock: true });
+    expect(s.stock.banana).toBe(120 - 24 - 10);
+    expect(serveLunch(s)).toBe(s);
   });
 
-  it("serves each food's daily amount once", () => {
-    const s = habitWeek();
-    const t = serveLunch(s, {});
-    expect(t.served).toBe(true);
-    expect(pileOf(t, "banana").units).toBe(14);
-    expect(t.eaten.banana).toBe(6);
-    expect(serveLunch(t, {})).toBe(t);
+  it("cooking getting-old food saves it and keeps it for lunch; mouldy food can't be cooked", () => {
+    let s = serveLunch(placeOrder(newWeek(), exactOrder()));
+    s = handle(s, "cook");
+    expect(s.surprise).toBeNull();
+    expect(s.stock.banana).toBe(96);
+    expect(s.outcomes.at(-1)).toMatchObject({ result: "saved", eur: 2.5 });
+
+    const w = playTo(2);
+    expect(w.surprise).toMatchObject({ foodId: "tomato", stage: "spoiled", fromStock: false });
+    const tooLate = handle(w, "cook");
+    expect(tooLate.surprise).not.toBeNull();
+    expect(tooLate.outcomes.at(-1)).toMatchObject({ result: "too-late", eur: 0 });
+    expect(handle(w, "compost").outcomes.at(-1)).toMatchObject({ result: "good-compost" });
   });
 
-  it("cooking good food before lunch leaves the children short", () => {
-    const s = habitWeek();
-    const t = serveLunch(handle(s, pileOf(s, "banana").id, "cook"), {});
-    expect(t.ranOut.banana).toBe(6);
+  it("composting or binning good food wastes it, and children go without later", () => {
+    const s = playWeek(exactOrder(), () => "bin");
+    const t = weekTotals(s);
+    expect(t.rescues).toBe(0);
+    expect(s.ranOut.banana).toBe(10);
+    expect(s.ranOut.bread).toBe(30);
+    expect(s.ranOut.carrot).toBe(20);
+    expect(t.withoutLunch).toBe(60);
+    const composted = playWeek(exactOrder(), () => "compost");
+    expect(weekTotals(composted).rescues).toBe(2); // only the two mouldy ones
   });
 
-  it("runs out of tomatoes on Tuesday: the habit order was too small", () => {
-    const s = serveLunch(nextDay(serveLunch(habitWeek(), {})), {});
-    expect(s.ranOut.tomato).toBe(2);
-    expect(pilesOf(s, "tomato")).toEqual([]);
+  it("spoiling food nobody deals with goes in the bin overnight", () => {
+    const s = playWeek(exactOrder(), null);
+    expect(s.outcomes.filter((o) => o.station === "auto-bin")).toHaveLength(SURPRISES.length);
+    expect(weekTotals(s).rescues).toBe(0);
   });
 
-  it("cooks food that is getting old: saved", () => {
-    const s = serveLunch(nextDay(serveLunch(habitWeek(), {})), {});
-    const p = pileOf(s, "banana");
-    expect(p).toMatchObject({ age: 1, units: 8 });
-    const t = handle(s, p.id, "cook");
-    expect(pilesOf(t, "banana")).toEqual([]);
-    expect(t.outcomes.at(-1)).toMatchObject({ foodId: "banana", units: 8, stage: "old", result: "saved", eur: 2, day: 1 });
+  it("the habit order: tomatoes run out, the rest is left over and wasted on Friday", () => {
+    const s = playWeek(HABIT);
+    expect(s.ranOut.tomato).toBe(20);
+    expect(s.ranOut.bread).toBe(0);
+    const left = s.outcomes.filter((o) => o.station === "left-over");
+    expect(left.find((o) => o.foodId === "bread")).toMatchObject({ units: 100, eur: 30 });
+    expect(left.some((o) => o.foodId === "tomato")).toBe(false);
+    expect(weekTotals(s).leftOverEur).toBe(30 + 24 + 18 + 10 + 6);
+    expect(orderAccuracy(HABIT)).toBe(81);
   });
 
-  it("the day only ends after lunch, and Tuesday only after the order", () => {
-    const mon = habitWeek();
-    expect(nextDay(mon)).toBe(mon);
-    const tue = serveLunch(nextDay(serveLunch(mon, {})), {});
-    expect(nextDay(tue)).toBe(tue);
-    expect(nextDay(placeOrder(tue, SUGGESTED)).day).toBe(2);
-  });
-
-  it("works out the exact Wednesday order from what is left on the counter", () => {
-    const tue = serveLunch(nextDay(serveLunch(habitWeek(), {})), {});
-    // bananas and bread spoil by Wednesday, so they don't count; apples, milk and carrots still do
-    expect(suggestOrder(tue)).toEqual(SUGGESTED);
-    const placed = placeOrder(tue, { ...SUGGESTED, banana: 20 });
-    expect(placed.order).toMatchObject({ banana: 20, apple: 8 });
-    expect(placed.suggested).toEqual(SUGGESTED);
-  });
-
-  it("delivers the children's order on Wednesday, next to Monday's batch", () => {
-    const s = playTo(2);
-    expect(pilesOf(s, "apple")).toMatchObject([
-      { batch: 0, age: 2, units: 8 },
-      { batch: 2, age: 0, units: 8 },
-    ]);
-    expect(pileOf(s, "banana")).toMatchObject({ batch: 0, age: 2 }); // spoiled, still on the counter
-    expect(choicesNeeded(s)).toEqual(["apple", "milk", "carrot"]);
-  });
-
-  it("serving the old batch first: nobody goes without and nothing spoils", () => {
-    let s = playTo(2);
-    s = handle(s, pileOf(s, "banana").id, "compost");
-    s = handle(s, pileOf(s, "bread").id, "compost");
-    s = serveLunch(s, {}); // oldest first by default
-    expect(s.batchPicks).toEqual({ good: 3, total: 3 });
-    s = serveLunch(nextDay(s), {});
-    const t = nextDay(s);
-    expect(t.day).toBe(4);
-    for (const f of KITCHEN_FOODS) expect(t.ranOut[f.id], f.id).toBe(f.id === "tomato" ? 2 : 0);
-    expect(t.outcomes.filter((o) => o.result === "wasted")).toEqual([]);
-  });
-
-  it("serving the new batch first lets the old one spoil, and children go without", () => {
-    let s = playTo(2);
-    const fresh = pilesOf(s, "apple")[1];
-    s = serveLunch(s, { apple: fresh.id });
-    expect(s.batchPicks).toEqual({ good: 2, total: 3 });
-    s = serveLunch(nextDay(s), {});
-    expect(s.ranOut.apple).toBe(8);
-    expect(s.outcomes.find((o) => o.foodId === "apple")).toBeUndefined();
-    const fri = nextDay(s);
-    expect(fri.outcomes.find((o) => o.foodId === "apple")).toMatchObject({ units: 8, result: "wasted" });
-  });
-
-  it("composts only spoiled food; the bin always wastes; spoiled food can't be cooked", () => {
-    const s = playTo(2);
-    const banana = pileOf(s, "banana");
-    expect(handle(s, banana.id, "compost").outcomes.at(-1)).toMatchObject({ result: "good-compost" });
-    expect(handle(s, banana.id, "bin").outcomes.at(-1)).toMatchObject({ result: "wasted", eur: 2 });
-    expect(handle(s, banana.id, "cook").outcomes.at(-1)).toMatchObject({ result: "too-late", eur: 0 });
-    expect(handle(s, banana.id, "cook").piles).toContainEqual(banana);
-  });
-
-  it("bins spoiled food left out overnight, and everything left after Thursday", () => {
-    const fri = playTo(4);
-    expect(fri.outcomes.find((o) => o.foodId === "banana")).toMatchObject({ station: "auto-bin", units: 8 });
-    expect(fri.piles).toEqual([]);
-    expect(nextDay(fri)).toBe(fri);
-  });
-
-  it("scores the order against Kitchen Zero's exact amount", () => {
-    expect(orderAccuracy(SUGGESTED, SUGGESTED)).toBe(100);
-    expect(orderAccuracy({ ...SUGGESTED, banana: 24 }, SUGGESTED)).toBe(83);
-    expect(orderAccuracy({ ...SUGGESTED, carrot: 0 }, { ...SUGGESTED, carrot: 0 })).toBe(100);
-  });
-
-  it("adds up the week", () => {
-    let s = serveLunch(nextDay(serveLunch(habitWeek(), {})), {});
-    s = handle(s, pileOf(s, "banana").id, "cook");
-    s = handle(s, pileOf(s, "bread").id, "bin");
-    expect(weekTotals(s)).toEqual({ savedEur: 2, wastedEur: 6, compostedEur: 0, withoutLunch: 2 });
+  it("if too little was ordered, getting-old food is only what's there", () => {
+    const s = serveLunch(placeOrder(newWeek(), { ...exactOrder(), banana: 30 }));
+    expect(s.surprise).toMatchObject({ foodId: "banana", units: 6 });
+    const none = serveLunch(placeOrder(newWeek(), { ...exactOrder(), banana: 20 }));
+    expect(none.surprise).toBeNull();
+    expect(none.ranOut.banana).toBe(4);
   });
 });
+
+function playTo(day: number) {
+  let s = placeOrder(newWeek(), exactOrder());
+  for (;;) {
+    s = serveLunch(s);
+    if (s.day === day) return s;
+    if (s.surprise) s = handle(s, rightStation(s.surprise.stage));
+    s = nextDay(s);
+  }
+}

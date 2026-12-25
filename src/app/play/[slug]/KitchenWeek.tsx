@@ -4,29 +4,27 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { FoodIcon } from "@/components/FoodIcon";
 import { KIDS_FOODS, type KidsFood } from "@/domain/kidsFacts";
 import {
-  choicesNeeded,
-  DELIVERY_DAY,
   END_DAY,
+  exactOrder,
   foodOf,
   handle,
   KITCHEN_FOODS,
   newWeek,
   nextDay,
-  ORDER_DAY,
   orderAccuracy,
-  orderMonday,
+  PAST_MONTHS,
   PAST_WEEKS,
+  PEOPLE,
   placeOrder,
   SCHOOL_DAYS,
   serveLunch,
-  stageOf,
-  weekAccuracy,
+  STUDENTS,
+  TEACHERS,
   weekTotals,
   type Counts,
   type KitchenFoodId,
   type KitchenWeek as Week,
   type Outcome,
-  type Pile,
   type Station,
 } from "@/domain/kitchenWeek";
 import { KitchenScene, type SceneApi, type SceneBatch } from "./KitchenScene";
@@ -35,15 +33,17 @@ import type { BoardData } from "./kitchenRoom";
 const FACTS = new Map(KIDS_FOODS.map((f) => [f.id, f]));
 const fact = (id: KitchenFoodId) => FACTS.get(id) as KidsFood;
 const eur = (n: number) => `€${n.toFixed(2)}`;
-const STAGE_TEXT = { fresh: "fresh", old: "getting old", spoiled: "spoiled" } as const;
-const STAGE_CLASS = { fresh: "bg-[#13a05a]", old: "bg-[#e08a00]", spoiled: "bg-[#e2402a]" } as const;
 const SHORT_DAY = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-const ONE: Record<KitchenFoodId, string> = { banana: "banana", bread: "loaf", apple: "apple", milk: "carton", carrot: "carrot", tomato: "tomato" };
+const ONE: Record<KitchenFoodId, string> = { banana: "banana", bread: "roll", apple: "apple", milk: "carton", carrot: "carrot", tomato: "tomato" };
 const unitsOf = (n: number, id: KitchenFoodId) => `${n} ${n === 1 ? ONE[id] : foodOf(id).units}`;
+const ZERO = () => Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, 0])) as Counts;
+/** scene ids: the week's food is 1–6, today's spoiling food 100+ */
+const stockId = (id: KitchenFoodId) => KITCHEN_FOODS.findIndex((f) => f.id === id) + 1;
+const SURPRISE_ID = (id: number) => 100 + id;
 
 const STATIONS: { id: Station; label: string; icon: string }[] = [
-  { id: "cook", label: "Cook", icon: "🍳" },
+  { id: "cook", label: "Oven", icon: "🍳" },
   { id: "compost", label: "Compost", icon: "🌱" },
   { id: "bin", label: "Bin", icon: "🗑️" },
 ];
@@ -53,14 +53,15 @@ function outcomeText(o: Outcome): string {
   const n = unitsOf(o.units, o.foodId);
   switch (o.result) {
     case "saved":
-      return `${cap(f.recipe)}! ${n} saved (${eur(o.eur)}).`;
+      return `${cap(f.recipe)}! ${cap(n)} saved (${eur(o.eur)}), and they're still lunch.`;
     case "good-compost":
-      return `${cap(n)} composted for the school garden. Right place for spoiled food.`;
+      return `${cap(n)} composted for the school garden. Nobody can eat mouldy food, so that's the right place.`;
     case "too-late":
-      return `Too late to cook: these ${f.units} are spoiled. Compost them.`;
+      return `Too late to cook: mouldy food can make people ill. Put it in the compost.`;
     default:
-      if (o.station === "compost") return `${cap(n)} composted, but they were still good: ${eur(o.eur)} wasted. Cook food before it spoils.`;
-      return o.stage === "spoiled" ? `${cap(n)} in the bin: ${eur(o.eur)} wasted. Spoiled food goes to the compost.` : `${cap(n)} in the bin, and they were still good: ${eur(o.eur)} wasted.`;
+      if (o.station === "auto-bin") return `Nobody rescued the ${f.units}: ${n} went in the bin (${eur(o.eur)} wasted).`;
+      if (o.station === "compost") return `${cap(n)} composted, but they could still be cooked: ${eur(o.eur)} wasted.`;
+      return o.stage === "spoiled" ? `${cap(n)} in the bin: ${eur(o.eur)} wasted. Mouldy food goes in the compost.` : `${cap(n)} in the bin, but they could still be cooked: ${eur(o.eur)} wasted.`;
   }
 }
 
@@ -89,7 +90,6 @@ function subscribeBest(cb: () => void) {
     window.removeEventListener("kz-best", cb);
   };
 }
-/* ---------- full screen ---------- */
 function subscribeFull(cb: () => void) {
   document.addEventListener("fullscreenchange", cb);
   return () => document.removeEventListener("fullscreenchange", cb);
@@ -97,16 +97,16 @@ function subscribeFull(cb: () => void) {
 const isFull = () => !!document.fullscreenElement;
 const canFull = () => !!document.fullscreenEnabled;
 
-type Phase = "start" | "monday" | "play" | "order" | "end";
-const ZERO = () => Object.fromEntries(KITCHEN_FOODS.map((f) => [f.id, 0])) as Counts;
+let seq = 0;
+const nextSeq = () => ++seq;
+
+type Phase = "start" | "order" | "play" | "end";
 type Toast = { id: number; text: string; tone: "good" | "bad" | "info" };
 
 export function KitchenWeek({ slug, school, board, demo }: { slug: string; school: string; board: BoardData; demo: boolean }) {
   const [phase, setPhase] = useState<Phase>("start");
   const [week, setWeek] = useState<Week>(newWeek);
-  const [picks, setPicks] = useState<Partial<Record<KitchenFoodId, number>>>({});
-  const [mondayDraft, setMondayDraft] = useState<Counts>(ZERO);
-  const [order, setOrder] = useState<Counts>(ZERO);
+  const [draft, setDraft] = useState<Counts>(ZERO);
   const [notesOpen, setNotesOpen] = useState(false);
   const [noScene, setNoScene] = useState(false);
   const [boardView, setBoardView] = useState(false);
@@ -116,14 +116,14 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
   const scene = useRef<SceneApi | null>(null);
   const notesBtn = useRef<HTMLButtonElement>(null);
   const mainBtn = useRef<HTMLButtonElement>(null);
-  const bestKey = `kz-kitchen-best-v3-${slug}`;
+  const bestKey = `kz-kitchen-best-v4-${slug}`;
   const best = useSyncExternalStore(subscribeBest, () => readBest(bestKey), () => null);
   const full = useSyncExternalStore(subscribeFull, isFull, () => false);
   const fullOk = useSyncExternalStore(subscribeFull, canFull, () => false);
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast((x) => (x?.id === toast.id ? null : x)), 4200);
+    const t = setTimeout(() => setToast((x) => (x?.id === toast.id ? null : x)), 5200);
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
@@ -131,82 +131,47 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
     const t = setTimeout(() => setBanner((x) => (x?.id === banner.id ? null : x)), 1900);
     return () => clearTimeout(t);
   }, [banner]);
-  const say = (text: string, tone: Toast["tone"] = "info") => setToast({ id: Date.now() + Math.random(), text, tone });
-  const announce = (text: string) => setBanner({ id: Date.now(), text });
+  const say = (text: string, tone: Toast["tone"] = "info") => setToast({ id: nextSeq(), text, tone });
+  const announce = (text: string) => setBanner({ id: nextSeq(), text });
 
   /* ---------- what the scene draws ---------- */
-  const choices = useMemo(() => (phase === "play" ? choicesNeeded(week) : []), [week, phase]);
-  const firstOf = (id: KitchenFoodId): number | undefined => {
-    const good = week.piles.filter((p) => p.foodId === id && stageOf(foodOf(id), p.age) !== "spoiled");
-    const picked = picks[id];
-    if (picked !== undefined && good.some((p) => p.id === picked)) return picked;
-    return good.reduce<Pile | undefined>((a, p) => (!a || p.age > a.age ? p : a), undefined)?.id;
-  };
-  const batches: SceneBatch[] = useMemo(
-    () =>
-      (phase === "start" ? [] : week.piles).map((p) => ({
-        id: p.id,
-        foodId: p.foodId,
-        units: p.units,
-        stage: stageOf(foodOf(p.foodId), p.age),
-        batch: p.batch,
-        first: choices.includes(p.foodId) && firstOf(p.foodId) === p.id,
-      })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- firstOf reads week and picks, both listed
-    [week, picks, choices, phase],
-  );
+  const batches: SceneBatch[] = useMemo(() => {
+    if (phase === "start" || phase === "order") return [];
+    const list: SceneBatch[] = KITCHEN_FOODS.filter((f) => week.stock[f.id] > 0).map((f) => ({
+      id: stockId(f.id),
+      foodId: f.id,
+      units: week.stock[f.id],
+      stage: "fresh",
+      batch: 0,
+      note: "this week",
+      highlight: false,
+    }));
+    const p = week.surprise;
+    if (p) list.push({ id: SURPRISE_ID(p.id), foodId: p.foodId, units: p.units, stage: p.stage, batch: 1, note: p.stage === "spoiled" ? "mouldy!" : "rescue me!", highlight: true });
+    return list;
+  }, [week, phase]);
 
   /* ---------- actions ---------- */
   function start() {
     setWeek(newWeek());
-    setPicks({});
-    setMondayDraft(ZERO());
-    setOrder(ZERO());
+    setDraft(ZERO());
     setLastOutcome(null);
-    setPhase("monday");
+    setPhase("order");
   }
 
-  function sendMonday() {
-    const next = orderMonday(week, mondayDraft);
+  function sendOrder() {
+    const next = placeOrder(week, draft);
     if (next === week) return;
     setWeek(next);
-    setOrder({ ...next.mondayOrder! });
     setPhase("play");
     scene.current?.view("room");
     announce("Monday morning");
-    say("Your order is here! Look at the crates, then serve lunch.");
+    say("Your order is here! Every crate is this week's food. Serve lunch when you're ready.");
     requestAnimationFrame(() => mainBtn.current?.focus());
   }
 
-  function act(id: number, station: Station) {
-    const next = handle(week, id, station);
-    if (next === week) return;
-    const o = next.outcomes.at(-1)!;
-    if (!next.piles.some((p) => p.id === id)) scene.current?.expect(id, station);
-    setWeek(next);
-    setLastOutcome(o);
-    say(outcomeText(o), o.result === "saved" || o.result === "good-compost" ? "good" : o.result === "too-late" ? "info" : "bad");
-    if (!week.served && o.stage !== "spoiled" && o.result !== "too-late")
-      setTimeout(() => say(`Careful: that was today's lunch. Some children may go without ${foodOf(o.foodId).name.toLowerCase()}.`, "bad"), 2600);
-  }
-
-  function pick(id: number) {
-    const p = week.piles.find((x) => x.id === id);
-    if (!p) return;
-    if (!week.served && choices.includes(p.foodId)) {
-      setPicks((x) => ({ ...x, [p.foodId]: id }));
-      say(`Lunch will use the ${p.batch === 0 ? "Monday" : "Wednesday"} ${foodOf(p.foodId).units} first.`);
-      return;
-    }
-    const stage = stageOf(foodOf(p.foodId), p.age);
-    if (!week.served) say("This is for today's lunch. Press Serve lunch when you're ready.");
-    else if (stage === "spoiled") say(`These ${foodOf(p.foodId).units} are spoiled. Drag them to the compost.`);
-    else if (stage === "old") say(`Getting old: drag them to the oven for ${foodOf(p.foodId).recipe}.`);
-    else say(`Still fresh. Leave them for tomorrow's lunch.`);
-  }
-
   function serve() {
-    const next = serveLunch(week, picks);
+    const next = serveLunch(week);
     if (next === week) return;
     const eaten: Partial<Record<KitchenFoodId, number>> = {};
     let fed = 0;
@@ -215,46 +180,65 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
       eaten[f.id] = next.eaten[f.id] - week.eaten[f.id];
       fed += eaten[f.id]!;
       const s = next.ranOut[f.id] - week.ranOut[f.id];
-      if (s > 0) short.push(`${s} wanted ${f.name.toLowerCase()}`);
+      if (s > 0) short.push(`${s} people got no ${f.name.toLowerCase()}`);
     }
     scene.current?.lunch(eaten);
     setWeek(next);
-    if (short.length) say(`Lunch served: ${fed} portions. But ${short.join(", ")} and there were none left.`, "bad");
-    else say(`Lunch served: ${fed} portions, and nobody went without!`, "good");
+    const lunch = short.length ? `Lunch served, but ${short.join(", ")}. You ran out!` : `Lunch served: ${fed} portions, and nobody went without!`;
+    say(lunch, short.length ? "bad" : "good");
+    const p = next.surprise;
+    if (p)
+      setTimeout(() => {
+        announce("Oh no!");
+        say(`${unitsOf(p.units, p.foodId)} ${p.text.replace(/^\S+ /, "")}. What will you do with them? Drag them to the oven, the compost or the bin.`, "info");
+      }, 2200);
+  }
+
+  function act(station: Station) {
+    const next = handle(week, station);
+    if (next === week) return;
+    const o = next.outcomes.at(-1)!;
+    if (!next.surprise && week.surprise) scene.current?.expect(SURPRISE_ID(week.surprise.id), station);
+    setWeek(next);
+    setLastOutcome(o);
+    say(outcomeText(o), o.result === "saved" || o.result === "good-compost" ? "good" : o.result === "too-late" ? "info" : "bad");
+  }
+
+  function drop(id: number, station: Station) {
+    if (week.surprise && id === SURPRISE_ID(week.surprise.id)) act(station);
+    else say("That's this week's lunch food: keep it for lunch. Only food that's going off needs you.");
+  }
+
+  function pick(id: number) {
+    const p = week.surprise;
+    if (p && id === SURPRISE_ID(p.id)) {
+      say(p.stage === "spoiled" ? `Mouldy ${foodOf(p.foodId).units} can't be eaten. Where do they go?` : `These ${foodOf(p.foodId).units} are getting old, but they're not bad yet. Could the oven turn them into ${foodOf(p.foodId).recipe}?`);
+      return;
+    }
+    const f = KITCHEN_FOODS[id - 1];
+    if (f) say(`${cap(unitsOf(week.stock[f.id], f.id))} left for this week. ${PEOPLE} people eat ${f.perDay} a day.`);
   }
 
   function endDay() {
-    if (week.day === ORDER_DAY && !week.order) {
-      setPhase("order");
-      return;
-    }
-    goToNextDay(week);
-  }
-  function goToNextDay(from: Week) {
-    const next = nextDay(from);
-    if (next === from) return;
-    const binned = next.outcomes.slice(from.outcomes.length).filter((o) => o.station === "auto-bin");
+    const next = nextDay(week);
+    if (next === week) return;
+    const binned = next.outcomes.slice(week.outcomes.length);
     setWeek(next);
-    setPicks({});
+    if (binned.some((o) => o.station === "auto-bin")) setLastOutcome(binned.find((o) => o.station === "auto-bin")!);
     if (next.day >= END_DAY) {
-      announce("Friday!");
-      const score = weekAccuracy(next);
+      announce("Friday's done!");
+      const left = binned.filter((o) => o.station === "left-over");
+      if (left.length) say(`The week is over. Food you ordered too much of goes in the bin: ${left.map((o) => unitsOf(o.units, o.foodId)).join(", ")}.`, "bad");
+      const score = next.order ? orderAccuracy(next.order) : 0;
       if (best === null || score > best) writeBest(bestKey, score);
-      setTimeout(() => setPhase("end"), 1700);
+      setTimeout(() => setPhase("end"), left.length ? 3200 : 1700);
       return;
     }
-    setPhase("play");
     scene.current?.view("room");
-    announce(next.day === DELIVERY_DAY ? "Wednesday: delivery!" : `${SCHOOL_DAYS[next.day]} morning`);
-    if (binned.length)
-      say(`Overnight, spoiled food went in the bin: ${binned.map((o) => unitsOf(o.units, o.foodId)).join(", ")} (${eur(binned.reduce((n, o) => n + o.eur, 0))} wasted).`, "bad");
-    else if (next.day === DELIVERY_DAY) say("Your order arrived. Two batches now: choose which one lunch uses first.");
+    announce(`${SCHOOL_DAYS[next.day]}`);
+    const auto = binned.find((o) => o.station === "auto-bin");
+    if (auto) say(outcomeText(auto), "bad");
     requestAnimationFrame(() => mainBtn.current?.focus());
-  }
-  function sendOrder() {
-    const placed = placeOrder(week, order);
-    if (placed === week) return;
-    goToNextDay(placed);
   }
 
   function showBoard(on: boolean) {
@@ -268,47 +252,38 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
   }
 
   /* ---------- what to do now ---------- */
-  const dayName = SCHOOL_DAYS[Math.min(week.day, SCHOOL_DAYS.length - 1)];
+  const dayName = SCHOOL_DAYS[Math.min(week.day, END_DAY - 1)];
   const totals = weekTotals(week);
-  const anySpoiled = week.piles.some((p) => stageOf(foodOf(p.foodId), p.age) === "spoiled");
   let hint = "";
   let action = { label: "", run: () => {} };
   if (phase === "play" && !week.served) {
-    hint = choices.length
-      ? `Two batches of ${choices.map((id) => foodOf(id).name.toLowerCase()).join(" and ")}. Tap the batch lunch should use first.`
-      : "Check the crates, then serve lunch to the dining hall.";
+    hint = `${PEOPLE} people are hungry. Serve lunch from the crates.`;
     action = { label: "Serve lunch", run: serve };
   } else if (phase === "play") {
-    hint =
-      week.day === END_DAY - 1
-        ? "Last day! What's left after today is wasted. Cook what you can."
-        : anySpoiled
-          ? "Leftovers: spoiled → compost, getting old → oven. Fresh food can wait for tomorrow."
-          : "Leftovers: getting old → oven. Fresh food can wait for tomorrow.";
-    action =
-      week.day === ORDER_DAY
-        ? { label: "Write Wednesday's order", run: endDay }
-        : week.day === END_DAY - 1
-          ? { label: "Finish the week", run: endDay }
-          : { label: `End ${dayName}`, run: endDay };
+    const p = week.surprise;
+    hint = p
+      ? `${cap(unitsOf(p.units, p.foodId))} ${p.text.replace(/^\S+ /, "")}. Drag them to the oven, the compost or the bin.`
+      : week.day === END_DAY - 1
+        ? "Last lunch done! Food left after today goes in the bin."
+        : "All sorted. See you tomorrow!";
+    action = week.day === END_DAY - 1 ? { label: "Finish the week", run: endDay } : { label: `End ${dayName}`, run: endDay };
   }
-
   const overlay = phase !== "play";
-  const before = phase === "start" || phase === "monday";
+  const before = phase === "start" || phase === "order";
 
   return (
     <div className="kz-backdrop fixed inset-0 overflow-hidden text-ink select-none">
       {!noScene && (
         <KitchenScene
           piles={batches}
-          locked={overlay || boardView || phase !== "play"}
+          locked={overlay || boardView}
           board={board}
           apiRef={scene}
           onFail={() => {
             setNoScene(true);
             setNotesOpen(true);
           }}
-          handlers={{ onPick: pick, onDrop: act, onBoard: () => showBoard(true) }}
+          handlers={{ onPick: pick, onDrop: drop, onBoard: () => showBoard(true) }}
         />
       )}
 
@@ -382,7 +357,7 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
       {phase === "play" && !boardView && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-3 pb-5 sm:pb-7 short:flex-row short:items-end short:justify-between short:p-2">
           <p className="kz-sticker pointer-events-auto max-w-lg rounded-2xl bg-white px-4 py-2 text-center text-sm font-semibold sm:text-base short:max-w-[58%] short:px-3 short:py-1.5 short:text-left short:text-xs">
-            <span className="font-kids text-lime">{dayName} · {week.served ? "after lunch" : "morning"}:</span> {hint}
+            <span className="font-kids text-lime">{dayName} · {week.served ? "after lunch" : "lunchtime"}:</span> {hint}
           </p>
           <button
             ref={mainBtn}
@@ -408,8 +383,7 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
       )}
 
       {phase === "start" && <StartCard school={school} board={board} best={best} onStart={start} />}
-      {phase === "monday" && <MondayOrder order={mondayDraft} setOrder={setMondayDraft} onSend={sendMonday} />}
-      {phase === "order" && <OrderBoard week={week} order={order} setOrder={setOrder} onSend={sendOrder} onClose={() => setPhase("play")} />}
+      {phase === "order" && <OrderSheet order={draft} setOrder={setDraft} onSend={sendOrder} />}
       {phase === "end" && <Results week={week} school={school} board={board} best={best} onAgain={start} />}
 
       <Notes
@@ -421,9 +395,6 @@ export function KitchenWeek({ slug, school, board, demo }: { slug: string; schoo
         }}
         week={week}
         phase={phase}
-        choices={choices}
-        firstOf={firstOf}
-        onPick={pick}
         onAct={act}
         last={lastOutcome}
         school={school}
@@ -466,13 +437,12 @@ function StartCard({ school, board, best, onStart }: { school: string; board: Bo
     <Card label="Kitchen Week">
       <p className="text-xs font-bold tracking-[0.2em] text-ink-soft uppercase">{school}</p>
       <h1 className="font-kids mt-1 text-5xl text-lime sm:text-6xl">Kitchen Week</h1>
-      <p className="mt-2 text-lg">You run the school kitchen from Monday to Thursday. Feed every child, and waste nothing.</p>
-      <ul className="mt-4 space-y-2 text-[0.95rem]">
-        <li className="flex gap-3"><span aria-hidden className="text-2xl">🔮</span><span><b>First</b> look at the last four weeks and predict how much food to order for Monday and Tuesday.</span></li>
-        <li className="flex gap-3"><span aria-hidden className="text-2xl">🍽️</span><span><b>Every morning</b> pick which batch lunch uses first. Old food first, or it spoils.</span></li>
-        <li className="flex gap-3"><span aria-hidden className="text-2xl">🍳</span><span><b>After lunch</b> drag leftovers to the oven, the compost or the bin. Or keep them for tomorrow.</span></li>
-        <li className="flex gap-3"><span aria-hidden className="text-2xl">📝</span><span><b>On Tuesday</b> order again, for Wednesday and Thursday. Too little and children go hungry. Too much ends in the bin.</span></li>
-      </ul>
+      <p className="mt-2 text-lg">This week you run the school kitchen. Feed {STUDENTS} students and {TEACHERS} teachers, and waste nothing.</p>
+      <ol className="mt-4 space-y-2 text-[0.95rem]">
+        <li className="flex gap-3"><span aria-hidden className="text-2xl">📊</span><span><b>1. Look back.</b> See what the kitchen ordered in past months, and how much went in the bin.</span></li>
+        <li className="flex gap-3"><span aria-hidden className="text-2xl">📝</span><span><b>2. Order.</b> Too little and someone gets no lunch. Too much and it ends in the bin.</span></li>
+        <li className="flex gap-3"><span aria-hidden className="text-2xl">🍌</span><span><b>3. Rescue.</b> Every day some food starts to go off. Oven, compost or bin? You decide.</span></li>
+      </ol>
       <div className="mt-4 rounded-2xl bg-[#24453a] p-3 text-white">
         <p className="text-xs font-bold tracking-widest text-[#ffe278] uppercase">Our real kitchen bin</p>
         <p className="font-semibold">{board.headline}</p>
@@ -480,14 +450,15 @@ function StartCard({ school, board, best, onStart }: { school: string; board: Bo
       <button type="button" autoFocus onClick={onStart} className="kz-sticker kz-press font-kids mt-5 w-full rounded-full bg-lime py-4 text-3xl text-white hover:bg-[#2530e6] focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#ffd23b]">
         Start the week
       </button>
-      {best !== null && <p className="mt-2 text-center text-sm text-ink-soft">Your best orders: {best}% exact</p>}
+      {best !== null && <p className="mt-2 text-center text-sm text-ink-soft">Your best order: {best}% exact</p>}
       <p className="mt-2 hidden text-center text-sm font-semibold text-lime portrait:max-sm:block">Tip: turn your phone sideways for a bigger kitchen.</p>
     </Card>
   );
 }
 
-/* ---------- Tuesday: Wednesday's order ---------- */
-const clampOrder = (v: number) => Math.max(0, Math.min(200, Math.round(v)));
+/* ---------- the order sheet ---------- */
+const STEP = 10;
+const clampOrder = (v: number) => Math.max(0, Math.min(2000, Math.round(v)));
 
 /** A number box a child can clear and retype: the text is theirs until they leave the box. */
 function OrderInput({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
@@ -503,7 +474,8 @@ function OrderInput({ label, value, onChange }: { label: string; value: number; 
       type="number"
       inputMode="numeric"
       min={0}
-      max={200}
+      max={2000}
+      step={STEP}
       value={text}
       onChange={(e) => {
         setText(e.target.value);
@@ -515,202 +487,92 @@ function OrderInput({ label, value, onChange }: { label: string; value: number; 
       }}
       onBlur={() => setText(String(value))}
       aria-label={label}
-      className="w-16 rounded-xl border-2 border-ink bg-white py-1.5 text-center text-lg font-bold tabular-nums"
+      className="w-20 rounded-xl border-2 border-ink bg-white py-1.5 text-center text-lg font-bold tabular-nums"
     />
   );
 }
 
-/** On the counter now, and the last day each batch is still good to eat. */
-function counterNote(week: Week, id: KitchenFoodId): string {
+function OrderStepper({ id, value, setOrder }: { id: KitchenFoodId; value: number; setOrder: (fn: (o: Counts) => Counts) => void }) {
   const f = foodOf(id);
-  const mine = week.piles.filter((p) => p.foodId === id);
-  if (!mine.length) return "none left";
-  return mine
-    .map((p) => {
-      let last = week.day;
-      while (last + 1 < END_DAY && stageOf(f, p.age + (last + 1 - week.day)) !== "spoiled") last++;
-      const ok = stageOf(f, p.age) !== "spoiled";
-      return ok ? `${p.units}, good until ${SCHOOL_DAYS[last]}` : `${p.units}, spoiled`;
-    })
-    .join(" · ");
-}
-
-function OrderBoard({
-  week,
-  order,
-  setOrder,
-  onSend,
-  onClose,
-}: {
-  week: Week;
-  order: Counts;
-  setOrder: (fn: (o: Counts) => Counts) => void;
-  onSend: () => void;
-  onClose: () => void;
-}) {
-  const bump = (id: KitchenFoodId, d: number) => setOrder((o) => ({ ...o, [id]: clampOrder(o[id] + d) }));
+  const bump = (d: number) => setOrder((o) => ({ ...o, [id]: clampOrder(o[id] + d) }));
   return (
-    <Card label="Wednesday's order" wide>
-      <h2 className="font-kids text-4xl text-lime">Wednesday&apos;s order</h2>
-      <p className="mt-1">
-        It arrives tomorrow morning and has to last <b>Wednesday and Thursday</b>. Count what&apos;s still good on the counter, and order the rest.
-      </p>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[34rem] text-sm">
-          <thead>
-            <tr className="text-left text-ink-soft">
-              <th className="py-1 font-semibold">Food</th>
-              <th className="py-1 text-right font-semibold">Eaten a day</th>
-              <th className="py-1 pl-4 font-semibold">On the counter</th>
-              <th className="py-1 text-right font-semibold">You ordered Monday</th>
-              <th className="py-1 text-center font-semibold">Order now</th>
-            </tr>
-          </thead>
-          <tbody>
-            {KITCHEN_FOODS.map((f) => (
-              <tr key={f.id} className="border-t-2 border-ink/10">
-                <td className="py-2">
-                  <span className="flex items-center gap-2 font-semibold">
-                    <FoodIcon name={f.name} size={32} />
-                    <span>
-                      {f.name}
-                      {week.ranOut[f.id] > 0 && <span className="block text-xs font-normal text-tomato">ran out: {week.ranOut[f.id]} went without</span>}
-                    </span>
-                  </span>
-                </td>
-                <td className="py-2 text-right text-base font-bold tabular-nums">{f.perDay}</td>
-                <td className="py-2 pl-4 text-ink-soft">{counterNote(week, f.id)}</td>
-                <td className="py-2 text-right tabular-nums text-ink-soft">{week.mondayOrder?.[f.id] ?? 0}</td>
-                <td className="py-2">
-                  <span className="flex items-center justify-center gap-1">
-                    <button type="button" onClick={() => bump(f.id, -1)} aria-label={`One fewer ${f.units}`} className="kz-press size-9 rounded-full border-2 border-ink bg-white text-lg font-bold">−</button>
-                    <OrderInput label={`${f.name} to order for Wednesday`} value={order[f.id]} onChange={(v) => setOrder((o) => ({ ...o, [f.id]: v }))} />
-                    <button type="button" onClick={() => bump(f.id, 1)} aria-label={`One more ${f.units}`} className="kz-press size-9 rounded-full border-2 border-ink bg-white text-lg font-bold">+</button>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-2 text-xs text-ink-soft">Tip: two days of lunch is &ldquo;eaten a day&rdquo; × 2. Food still good on Wednesday counts too.</p>
-      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row">
-        <button type="button" onClick={onClose} className="kz-sticker kz-press rounded-full bg-white px-6 py-3 font-semibold">Look at the kitchen</button>
-        <button type="button" autoFocus onClick={onSend} className="kz-sticker kz-press font-kids flex-1 rounded-full bg-lime py-3 text-2xl text-white focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#ffd23b]">
-          Send the order
-        </button>
-      </div>
-    </Card>
+    <span className="flex items-center justify-center gap-1">
+      <button type="button" onClick={() => bump(-STEP)} aria-label={`${STEP} fewer ${f.units}`} className="kz-press h-9 rounded-full border-2 border-ink bg-white px-2 text-sm font-bold">−10</button>
+      <OrderInput label={`${f.name} to order`} value={value} onChange={(v) => setOrder((o) => ({ ...o, [id]: v }))} />
+      <button type="button" onClick={() => bump(STEP)} aria-label={`${STEP} more ${f.units}`} className="kz-press h-9 rounded-full border-2 border-ink bg-white px-2 text-sm font-bold">+10</button>
+    </span>
   );
 }
 
-/** One of the player's orders next to the exact amount. */
-function OrderCompare({ title, mine, exact }: { title: string; mine: Counts | null; exact: Counts | null }) {
-  if (!mine || !exact) return null;
-  return (
-    <div className="mt-3 rounded-2xl bg-white p-3">
-      <p className="font-semibold">
-        Your {title} order ({orderAccuracy(mine, exact)}% exact), and the exact amount Kitchen Zero orders:
-      </p>
-      <ul className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
-        {KITCHEN_FOODS.map((f) => (
-          <li key={f.id} className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1"><FoodIcon name={f.name} size={20} />{f.name}</span>
-            <span className="tabular-nums">
-              <span className={mine[f.id] === exact[f.id] ? "text-basil" : "text-tomato"}>{mine[f.id]}</span> · <b>{exact[f.id]}</b>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/* ---------- before Monday: predict the order from the last four weeks ---------- */
-/** One food's last four weeks: ordered, eaten, thrown away, as bars and in words. */
+/** One food's past months: ordered, eaten and thrown away, as a bar and in words. */
 function PastFood({ id, value, setOrder }: { id: KitchenFoodId; value: number; setOrder: (fn: (o: Counts) => Counts) => void }) {
   const f = foodOf(id);
   const weeks = PAST_WEEKS.map((w) => w.find((x) => x.foodId === id)!);
   const scale = Math.max(...weeks.map((w) => Math.max(w.ordered, w.wanted)));
   const pct = (n: number) => `${(n / scale) * 100}%`;
-  const binned = weeks.reduce((n, w) => n + w.leftOver, 0);
-  const without = weeks.reduce((n, w) => n + w.without, 0);
   return (
     <li className="rounded-2xl border-2 border-ink/15 bg-white p-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <FoodIcon name={f.name} size={32} />
         <span className="font-kids text-xl">{f.name}</span>
-        <span className="ml-auto rounded-full bg-ink/5 px-2.5 py-0.5 text-xs font-semibold">Ordered every week: {f.habit}</span>
+        <span className="text-xs text-ink-soft">({f.who})</span>
       </div>
-      <ol className="mt-2 space-y-1.5">
+      <ol className="mt-2 space-y-2">
         {weeks.map((w, i) => (
-          <li key={i} className="grid grid-cols-[3.6rem_1fr] items-center gap-2 text-sm">
-            <span className="text-xs font-semibold text-ink-soft">Week {i + 1}</span>
+          <li key={i} className="grid grid-cols-[4.6rem_1fr] items-center gap-2 text-sm">
+            <span className="text-xs font-semibold text-ink-soft">{PAST_MONTHS[i]}</span>
             <div>
               <div className="flex h-4 w-full overflow-hidden rounded-md bg-ink/5" aria-hidden>
                 <span className="h-full bg-[#13a05a]" style={{ width: pct(w.eaten) }} />
-                {w.leftOver > 0 && <span className="h-full bg-[#e2402a]" style={{ width: pct(w.leftOver) }} />}
-                {w.without > 0 && <span className="kz-hatch h-full rounded-r-md border-2 border-dashed border-[#e2402a]" style={{ width: pct(w.without) }} />}
+                {w.binned > 0 && <span className="h-full bg-[#e2402a]" style={{ width: pct(w.binned) }} />}
+                {w.ranOut > 0 && <span className="kz-hatch h-full rounded-r-md border-2 border-dashed border-[#e2402a]" style={{ width: pct(w.ranOut) }} />}
               </div>
               <p className="mt-0.5 text-xs leading-tight">
-                <b className="text-[#0d7a43]">{w.eaten} eaten</b>
-                {w.leftOver > 0 && <> · <b className="text-tomato">{w.leftOver} thrown away</b></>}
-                {w.without > 0 && <> · <b className="text-tomato">{w.without} children wanted one, none left</b></>}
+                Ordered <b>{w.ordered}</b> · <b className="text-[#0d7a43]">{w.eaten} eaten</b>
+                {w.binned > 0 && <> · <b className="text-tomato">{w.binned} in the bin</b></>}
+                {w.ranOut > 0 && <> · <b className="text-tomato">ran out: {w.ranOut} people got none</b></>}
               </p>
             </div>
           </li>
         ))}
       </ol>
-      <p className={`mt-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold ${without ? "bg-[#ffe3db]" : "bg-[#fff1d6]"}`}>
-        {without
-          ? `Too little: ${without} times a child wanted ${f.units} and there were none.`
-          : `Too much: ${binned} ${f.units} thrown away in four weeks.`}
-      </p>
       <div className="mt-2 flex items-center justify-between gap-2 border-t-2 border-ink/10 pt-2">
-        <span className="font-semibold">Your order</span>
-        <OrderStepper id={id} value={value} setOrder={setOrder} label={`${f.name} to order for Monday`} />
+        <span className="font-semibold">You order</span>
+        <OrderStepper id={id} value={value} setOrder={setOrder} />
       </div>
     </li>
   );
 }
 
-function OrderStepper({ id, value, setOrder, label }: { id: KitchenFoodId; value: number; setOrder: (fn: (o: Counts) => Counts) => void; label: string }) {
-  const f = foodOf(id);
-  const bump = (d: number) => setOrder((o) => ({ ...o, [id]: clampOrder(o[id] + d) }));
-  return (
-    <span className="flex items-center justify-center gap-1">
-      <button type="button" onClick={() => bump(-1)} aria-label={`One fewer ${f.units}`} className="kz-press size-9 rounded-full border-2 border-ink bg-white text-lg font-bold">−</button>
-      <OrderInput label={label} value={value} onChange={(v) => setOrder((o) => ({ ...o, [id]: v }))} />
-      <button type="button" onClick={() => bump(1)} aria-label={`One more ${f.units}`} className="kz-press size-9 rounded-full border-2 border-ink bg-white text-lg font-bold">+</button>
-    </span>
-  );
-}
-
-function MondayOrder({ order, setOrder, onSend }: { order: Counts; setOrder: (fn: (o: Counts) => Counts) => void; onSend: () => void }) {
+function OrderSheet({ order, setOrder, onSend }: { order: Counts; setOrder: (fn: (o: Counts) => Counts) => void; onSend: () => void }) {
   const [hint, setHint] = useState(false);
   const missing = KITCHEN_FOODS.filter((f) => !order[f.id]);
   return (
-    <Card label="Monday's order" wide="xl">
+    <Card label="This week's order" wide="xl">
       <p className="text-xs font-bold tracking-[0.2em] text-ink-soft uppercase">Sunday night · the order sheet</p>
-      <h2 className="font-kids text-4xl text-lime">Predict Monday&apos;s order</h2>
+      <h2 className="font-kids text-4xl text-lime">How much food will you order?</h2>
       <p className="mt-1">
-        It arrives tomorrow morning and has to feed the children at <b>Monday and Tuesday</b> lunch. Look at the last four weeks: the kitchen
-        ordered the same amount every week, out of habit. How much was eaten, and how much went in the bin?
+        It arrives on Monday and has to last <b>Monday to Friday</b>. Here is a normal week in each of the last three months: what the kitchen
+        ordered, what was eaten, and what went in the bin.
+      </p>
+      <p className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-2xl bg-[#ffd23b] px-3 py-1.5 font-semibold">
+        <span aria-hidden>🧑‍🎓</span> This week: {STUDENTS} students + {TEACHERS} teachers = {PEOPLE} people, the same as in those months.
       </p>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold" aria-hidden>
         <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-5 rounded-sm bg-[#13a05a]" />eaten</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-5 rounded-sm bg-[#e2402a]" />thrown away</span>
-        <span className="flex items-center gap-1.5"><span className="kz-hatch inline-block h-3 w-5 rounded-sm border-2 border-dashed border-[#e2402a]" />wanted, but none left</span>
+        <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-5 rounded-sm bg-[#e2402a]" />in the bin</span>
+        <span className="flex items-center gap-1.5"><span className="kz-hatch inline-block h-3 w-5 rounded-sm border-2 border-dashed border-[#e2402a]" />ran out: people got none</span>
       </p>
       <ul className="mt-3 grid gap-3 lg:grid-cols-2">
         {KITCHEN_FOODS.map((f) => (
           <PastFood key={f.id} id={f.id} value={order[f.id]} setOrder={setOrder} />
         ))}
       </ul>
-      <div className="mt-2 text-sm">
+      <div className="mt-3 text-sm">
         {hint ? (
           <p className="rounded-2xl bg-[#fff4c2] p-2.5">
-            <b>Hint:</b> some weeks more children want it, some weeks fewer. Add up the four weeks and divide by 4: that&apos;s your best guess.
+            <b>Hint:</b> what people really want is what they ate, plus anyone who got none. Some months a bit more, some a bit less: the middle is
+            your best guess. The red part is what you don&apos;t need to order.
           </p>
         ) : (
           <button type="button" onClick={() => setHint(true)} className="kz-press rounded-full border-2 border-ink bg-white px-3 py-1 font-semibold">💡 Need a hint?</button>
@@ -722,7 +584,7 @@ function MondayOrder({ order, setOrder, onSend }: { order: Counts; setOrder: (fn
         disabled={missing.length > 0}
         className="kz-sticker kz-press font-kids mt-4 w-full rounded-full bg-lime py-3 text-2xl text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#ffd23b]"
       >
-        Send Monday&apos;s order
+        Send the order
       </button>
       {missing.length > 0 && (
         <p className="mt-2 text-center text-sm text-ink-soft" aria-live="polite">
@@ -736,21 +598,21 @@ function MondayOrder({ order, setOrder, onSend }: { order: Counts; setOrder: (fn
 /* ---------- Friday ---------- */
 function Results({ week, school, board, best, onAgain }: { week: Week; school: string; board: BoardData; best: number | null; onAgain: () => void }) {
   const t = weekTotals(week);
-  const accuracy = weekAccuracy(week);
-  const picks = week.batchPicks;
+  const accuracy = week.order ? orderAccuracy(week.order) : 0;
   const stars = [
-    { ok: accuracy >= 90, text: `Orders ${accuracy}% exact` },
-    { ok: picks.total === 0 || picks.good === picks.total, text: `Oldest food first: ${picks.good} of ${picks.total}` },
-    { ok: t.withoutLunch === 0 && t.wastedEur <= 3, text: t.withoutLunch ? `${t.withoutLunch} children went without` : `${eur(t.wastedEur)} wasted` },
+    { ok: accuracy >= 90, text: `Order ${accuracy}% exact` },
+    { ok: t.surprises > 0 && t.rescues === t.surprises, text: `Food rescued: ${t.rescues} of ${t.surprises}` },
+    { ok: t.withoutLunch === 0, text: t.withoutLunch ? `${t.withoutLunch} lunches went without` : "Nobody went without" },
   ];
   const won = stars.filter((s) => s.ok).length;
+  const exact = exactOrder();
   const wastedBy = new Map<KitchenFoodId, number>();
   for (const o of week.outcomes) if (o.result === "wasted") wastedBy.set(o.foodId, (wastedBy.get(o.foodId) ?? 0) + o.eur);
   const tipsFor = [...wastedBy.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
   const tips = [...tipsFor, ...KITCHEN_FOODS.map((f) => f.id)].filter((id, i, a) => a.indexOf(id) === i).slice(0, 2).map(fact);
   return (
     <Card label="Your week in the kitchen" wide>
-      <h2 className="font-kids text-4xl text-lime sm:text-5xl">Friday! {won === 3 ? "A zero-waste week" : won === 2 ? "Nearly zero waste" : "Your week in the kitchen"}</h2>
+      <h2 className="font-kids text-4xl text-lime sm:text-5xl">{won === 3 ? "A zero-waste week!" : won === 2 ? "Nearly zero waste" : "Your week in the kitchen"}</h2>
       <p className="kz-wiggle mt-2 text-4xl" aria-label={`${won} of 3 stars`}>
         {[0, 1, 2].map((i) => (
           <span key={i} aria-hidden className={i < won ? "" : "opacity-25 grayscale"}>⭐</span>
@@ -769,8 +631,26 @@ function Results({ week, school, board, best, onAgain }: { week: Week; school: s
         <div className="rounded-2xl bg-white p-2"><dt className="text-xs text-ink-soft">Composted</dt><dd className="font-kids text-2xl">{eur(t.compostedEur)}</dd></div>
         <div className="rounded-2xl bg-white p-2"><dt className="text-xs text-ink-soft">Wasted</dt><dd className="font-kids text-2xl text-tomato">{eur(t.wastedEur)}</dd></div>
       </dl>
-      <OrderCompare title="Monday" mine={week.mondayOrder} exact={week.mondaySuggested} />
-      <OrderCompare title="Wednesday" mine={week.order} exact={week.suggested} />
+      {week.order && (
+        <div className="mt-3 rounded-2xl bg-white p-3">
+          <p className="font-semibold">Your order, and the exact amount Kitchen Zero orders for {PEOPLE} people:</p>
+          <ul className="mt-1 space-y-1 text-sm">
+            {KITCHEN_FOODS.map((f) => {
+              const mine = week.order![f.id];
+              const diff = mine - exact[f.id];
+              return (
+                <li key={f.id} className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1"><FoodIcon name={f.name} size={20} />{f.name}</span>
+                  <span className="text-right tabular-nums">
+                    <span className={diff === 0 ? "text-basil" : "text-tomato"}>{mine}</span> · <b>{exact[f.id]}</b>
+                    <span className="ml-2 text-xs text-ink-soft">{diff === 0 ? "exact!" : diff > 0 ? `${diff} too many` : `${-diff} too few`}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <div className="mt-3 rounded-2xl bg-[#24453a] p-4 text-white">
         <p className="text-xs font-bold tracking-widest text-[#ffe278] uppercase">And in real life · {school}</p>
         <p className="mb-2 font-semibold">{board.headline}</p>
@@ -787,7 +667,7 @@ function Results({ week, school, board, best, onAgain }: { week: Week; school: s
       <button type="button" autoFocus onClick={onAgain} className="kz-sticker kz-press font-kids mt-4 w-full rounded-full bg-lime py-4 text-3xl text-white focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-[#ffd23b]">
         Play another week
       </button>
-      {best !== null && <p className="mt-2 text-center text-sm text-ink-soft">Your best orders: {best}% exact</p>}
+      {best !== null && <p className="mt-2 text-center text-sm text-ink-soft">Your best order: {best}% exact</p>}
     </Card>
   );
 }
@@ -799,9 +679,6 @@ function Notes({
   onClose,
   week,
   phase,
-  choices,
-  firstOf,
-  onPick,
   onAct,
   last,
   school,
@@ -813,10 +690,7 @@ function Notes({
   onClose: () => void;
   week: Week;
   phase: Phase;
-  choices: KitchenFoodId[];
-  firstOf: (id: KitchenFoodId) => number | undefined;
-  onPick: (id: number) => void;
-  onAct: (id: number, s: Station) => void;
+  onAct: (s: Station) => void;
   last: Outcome | null;
   school: string;
   board: BoardData;
@@ -834,6 +708,7 @@ function Notes({
   }, [open, pinned, onClose]);
   if (!open) return null;
   const f = last ? fact(last.foodId) : null;
+  const p = week.surprise;
   return (
     <aside
       id="kz-notes"
@@ -853,57 +728,41 @@ function Notes({
       <div className="space-y-4 overflow-y-auto p-4">
         {pinned && <p className="rounded-2xl bg-white p-3 text-sm">The 3D kitchen can&apos;t open on this device. You can play the whole week from here.</p>}
 
-        {phase !== "start" && phase !== "monday" && phase !== "end" && (
-          <section aria-label="On the counter">
-            <h3 className="font-kids text-lg">On the counter · {SCHOOL_DAYS[Math.min(week.day, 3)]} {week.served ? "after lunch" : "morning"}</h3>
-            {week.piles.length === 0 ? (
-              <p className="mt-1 text-sm text-ink-soft">Nothing left. A zero-waste day!</p>
-            ) : (
-              <ul className="mt-2 space-y-2">
-                {week.piles.map((p) => {
-                  const food = foodOf(p.foodId);
-                  const stage = stageOf(food, p.age);
-                  const choice = !week.served && choices.includes(p.foodId);
-                  const isFirst = choice && firstOf(p.foodId) === p.id;
-                  return (
-                    <li key={p.id} className="rounded-2xl border-2 border-ink bg-white p-2">
-                      <div className="flex items-center gap-2">
-                        <FoodIcon name={food.name} size={32} />
-                        <span className="min-w-0 flex-1">
-                          <b>{unitsOf(p.units, p.foodId)}</b> <span className="text-xs text-ink-soft">from {SCHOOL_DAYS[p.batch]}</span>
-                        </span>
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-bold text-white ${STAGE_CLASS[stage]}`}>{STAGE_TEXT[stage]}</span>
-                      </div>
-                      {choice && (
-                        <button
-                          type="button"
-                          aria-pressed={isFirst}
-                          onClick={() => onPick(p.id)}
-                          className={`kz-press mt-2 w-full rounded-full border-2 border-ink py-1.5 text-sm font-bold ${isFirst ? "bg-[#ffd23b]" : "bg-white"}`}
-                        >
-                          {isFirst ? "✓ Lunch uses this batch first" : "Use this batch first at lunch"}
-                        </button>
-                      )}
-                      {phase === "play" && (
-                        <span className="mt-2 flex gap-1.5">
-                          {STATIONS.map((s) => (
-                            <button
-                              key={s.id}
-                              type="button"
-                              onClick={() => onAct(p.id, s.id)}
-                              aria-label={`${s.label} the ${unitsOf(p.units, p.foodId)}${s.id === "cook" ? ` (${food.recipe})` : ""}`}
-                              className="kz-press flex-1 rounded-full bg-row py-1.5 text-sm font-bold hover:bg-steel-dark focus-visible:outline-4 focus-visible:outline-scan"
-                            >
-                              <span aria-hidden>{s.icon}</span> {s.label}
-                            </button>
-                          ))}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+        {phase === "play" && (
+          <section aria-label="In the kitchen">
+            <h3 className="font-kids text-lg">In the kitchen · {SCHOOL_DAYS[Math.min(week.day, END_DAY - 1)]}</h3>
+            {p && (
+              <div className="mt-2 rounded-2xl border-2 border-ink bg-[#fff4c2] p-2">
+                <div className="flex items-center gap-2">
+                  <FoodIcon name={foodOf(p.foodId).name} size={32} />
+                  <span className="min-w-0 flex-1 text-sm">
+                    <b>{unitsOf(p.units, p.foodId)}</b> {p.text.replace(/^\S+ /, "")}
+                  </span>
+                </div>
+                <span className="mt-2 flex gap-1.5">
+                  {STATIONS.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => onAct(s.id)}
+                      aria-label={`${s.label}: the ${unitsOf(p.units, p.foodId)}${s.id === "cook" ? ` (${foodOf(p.foodId).recipe})` : ""}`}
+                      className="kz-press flex-1 rounded-full bg-white py-1.5 text-sm font-bold ring-2 ring-ink hover:bg-row focus-visible:outline-4 focus-visible:outline-scan"
+                    >
+                      <span aria-hidden>{s.icon}</span> {s.label}
+                    </button>
+                  ))}
+                </span>
+              </div>
             )}
+            <ul className="mt-2 grid grid-cols-2 gap-1.5 text-sm">
+              {KITCHEN_FOODS.map((food) => (
+                <li key={food.id} className="flex items-center gap-1.5 rounded-xl bg-white px-2 py-1">
+                  <FoodIcon name={food.name} size={20} />
+                  <span>{unitsOf(week.stock[food.id], food.id)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs text-ink-soft">{PEOPLE} people eat this much at each lunch: {KITCHEN_FOODS.map((x) => `${x.perDay} ${x.units}`).join(", ")}.</p>
           </section>
         )}
 
@@ -927,12 +786,12 @@ function Notes({
         <section aria-label="How to play">
           <h3 className="font-kids text-lg">How to play</h3>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
-            <li>Each crate shows how many there are and how fresh: <b className="text-[#13a05a]">fresh</b>, <b className="text-[#e08a00]">getting old</b> or <b className="text-[#e2402a]">spoiled</b>.</li>
-            <li>Morning: when a food has two batches, tap the one lunch should use first. Old food first!</li>
-            <li>After lunch: drag food that&apos;s getting old to the oven, spoiled food to the compost. Fresh food can wait.</li>
-            <li>Spoiled food left out at night goes in the bin by itself. Food left on Friday is wasted.</li>
-            <li>Before Monday: predict the order from the last four weeks, enough for two lunches.</li>
-            <li>Tuesday: order Wednesday&apos;s food, enough for two more lunches.</li>
+            <li>Sunday: look at past months and order the week&apos;s food for {STUDENTS} students and {TEACHERS} teachers.</li>
+            <li>Every day: serve lunch. Then some food starts to go off.</li>
+            <li><b className="text-[#e08a00]">Getting old</b> (brown, hard, bendy): drag it to the <b>oven</b>. It becomes banana bread, croutons or soup, and it&apos;s still lunch.</li>
+            <li><b className="text-[#e2402a]">Mouldy or rotten</b>: nobody can eat it. Drag it to the <b>compost</b> for the school garden.</li>
+            <li>The bin is always waste. Food nobody rescues goes in the bin at night.</li>
+            <li>After Friday, food you ordered too much of goes in the bin.</li>
             <li>Drag the room to look around. Tap the chalkboard to see our school&apos;s bin.</li>
           </ul>
         </section>
@@ -948,3 +807,4 @@ function Notes({
     </aside>
   );
 }
+
