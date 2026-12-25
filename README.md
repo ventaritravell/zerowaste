@@ -9,7 +9,7 @@ Kitchen Zero closes that loop. It's built first for school cafeterias, and works
 1. **Bin camera** — a webcam or phone above the kitchen bin. Every throw is named, weighed and priced at the kitchen's wholesale cost. Mixed throws are split item by item. Staff just throw: no buttons, no scales.
 2. **Supplier order engine** — predicts next week's need per ingredient from the last 4 weeks of deliveries, bin logs and run-outs: a product that was 30% wasted is ordered 30% lighter (never more than half), one that ran out is ordered more, rounded to the supplier's pack size. The order goes to the supplier on **Telegram**; accepting it books next Monday's delivery.
 3. **Compost for the school garden** — fruit and veg scraps are offered in one tap to the school garden or a community garden.
-4. **A game for the students** — each kitchen gets its own page for the children who eat there. They see how much food their school kitchen throws away each month, then play *Rescue the Food* and learn how to waste less at home. [Try the demo school](https://zerowaste-beta.vercel.app/play/sunflower-primary).
+4. **A game for the students** — each kitchen gets its own page for the children who eat there. They see how much food their school kitchen throws away each month, then play *Kitchen Week*, a 3D game where they run the school kitchen for a week. [Try the demo school](https://zerowaste-beta.vercel.app/play/sunflower-primary).
 5. **Verified Zero-Waste badge** — a public page with a QR code that a school can share with parents, teachers and students (or a restaurant can put in its window). It shows the kitchen's live waste rate, computed only from bin logs and deliveries. Nobody can type the numbers in, and skipping the camera can't earn it (see below).
 
 Entered in **unihacks** (Waste and Recycling track), a high school hackathon inspired by issues UNICEF works on. Built in December 2026 — see [Prior work](#prior-work-and-credits). The live demo kitchen is a smoothie bar in Valencia, "Verde Smoothie Bar", reset every morning; a school kitchen uses the same screens.
@@ -19,7 +19,7 @@ Entered in **unihacks** (Waste and Recycling track), a high school hackathon ins
 Built during unihacks. A kitchen opens **Kids' game** in the top bar and gets a link and a QR code for its students: `/play/<kitchen>`.
 
 - **Their school's bin, month by month.** "We cut 12.7 kg of food waste in November", with one bar per month, worked out from the bin logs each time the page opens.
-- **Rescue the Food.** Twelve everyday foods (a pear, a carrot, a croissant, bread, milk and more) slowly go off. Children eat them while fresh, cook or freeze them when they're getting old, and compost them only when they're spoiled. Each food comes with a fact and a tip for home.
+- **Kitchen Week.** A 3D school kitchen, built in code with three.js (nothing to download). Monday's order arrives, and after each lunch the leftovers age on the counter: bananas brown, bread dries. Children drag them to the oven (banana bread, croutons, soup), the compost or the bin. On Friday they write next week's order, then see what Kitchen Zero would order: the exact amount the children ate. Each food comes with a fact and a tip for home.
 - **Nothing about the children.** No sign-in, no names, no cookies, no tracking. The best score stays on the child's own device.
 - **Demo:** [Sunflower Primary](https://zerowaste-beta.vercel.app/play/sunflower-primary), a made-up school with four months of simulated bin logs, reset every morning.
 
@@ -118,7 +118,7 @@ docs/           submission writeup, video script, deploy guide
 ## Prior work and credits
 
 - **Where it started.** I started building Kitchen Zero in December 2026, first as a tool for restaurant kitchens. That version already had the bin camera, the order engine, compost and the public badge.
-- **What changed for unihacks.** I refocused the project on school kitchens and the children they feed: the problem statement, the impact and this README, plus a new demo video. I also built the students' page and the *Rescue the Food* game, and the Sunflower Primary demo school.
+- **What changed for unihacks.** I refocused the project on school kitchens and the children they feed: the problem statement, the impact and this README, plus a new demo video. I also built the students' page, the *Kitchen Week* 3D game, and the Sunflower Primary demo school.
 - **Food facts.** The numbers in the game come from WRAP: [loose fruit and vegetables (2024)](https://www.wrap.ngo/media-centre/press-releases/loose-fruit-and-vegetables-cut-household-food-waste) and [milk waste (2018)](https://www.wrap.ngo/content/opportunities-reduce-waste-along-journey-milk-dairy-home).
 - **AI tools.** Claude (Anthropic) helped write the code, the docs and the demo video. Inside the app, Google Gemini names and weighs food, and YOLO11n by Ultralytics (AGPL-3.0) finds it on the device.
 - **Open-source code and services.** Next.js, Tailwind CSS, Drizzle ORM, PGlite, onnxruntime-web and Vitest, under their own licences; Supabase, Vercel and the Telegram Bot API on their free tiers.

@@ -1,6 +1,3 @@
-/** What a child can do with a food in "Rescue the Food". */
-export type GameAction = "eat" | "cook" | "freeze" | "compost";
-
 export type KidsFood = {
   id: string;
   name: string;

@@ -30,7 +30,7 @@ async function KidsContent() {
           <h1 className="font-display text-3xl font-extrabold sm:text-4xl">Your students&apos; game</h1>
           <p className="mt-2 text-ink-soft">
             Share this link with the children who eat here. They see how much food your kitchen throws away each month,
-            then play Rescue the Food and learn how to waste less at home.
+            then run the school kitchen for a week in a 3D game: cook food before it spoils and write next week&apos;s order.
           </p>
         </header>
 
@@ -38,7 +38,7 @@ async function KidsContent() {
           <div className="flex flex-col gap-3">
             <p className="text-sm font-semibold text-ink-soft">Game link</p>
             <p className="rounded-2xl bg-row px-4 py-3 font-mono text-sm break-all">{url}</p>
-            <ShareButton url={url} title={`Rescue the Food · ${rest.name}`} className="w-full rounded-full bg-ink py-3.5 text-base font-bold text-white hover:bg-ink-2" />
+            <ShareButton url={url} title={`Kitchen Week · ${rest.name}`} className="w-full rounded-full bg-ink py-3.5 text-base font-bold text-white hover:bg-ink-2" />
             <Link href={`/play/${rest.slug}`} className="block rounded-full bg-row py-3.5 text-center font-bold hover:bg-steel-dark">
               Open the game
             </Link>
